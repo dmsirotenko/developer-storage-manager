@@ -120,7 +120,7 @@ export const logs: Provider = {
 export const miscellaneous: Provider = {
   id: "misc",
   category: "applications",
-  description: "Updater, build caches, wallpapers, Downloads and Trash (inventory)",
+  description: "Updater, build caches, wallpapers, Downloads and optional Trash (inventory)",
   async scan(ctx) {
     const typescript = await registeredNames(ctx, "Caches", ["typescript", "TypeScript"]);
     for (const path of [
@@ -131,7 +131,7 @@ export const miscellaneous: Provider = {
       "Library/Caches/notion-updater",
       "Library/Application Support/com.apple.wallpaper",
       "Downloads",
-      ".Trash",
+      ...(ctx.scope.includeTrash ? [".Trash"] : []),
     ]) {
       await ctx.add(ctx.home(path), {
         label: path,

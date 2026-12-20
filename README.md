@@ -28,6 +28,7 @@ dsm providers
 dsm scan --summary
 dsm scan
 dsm scan --verbose
+dsm scan --include-trash
 dsm scan --category development --risk review
 dsm scan --provider vscode --provider dart
 dsm scan --volume "/Volumes/External SSD" --include-projects
@@ -38,6 +39,7 @@ dsm history --json
 - Quick stats queries mounted disks and APFS metadata. Verbose stats also walks the home directory, Library, Caches, Application Support, Containers, Group Containers, Logs, Applications and Homebrew. It reports links, large files and coverage gaps. Expect a longer run on large trees. Detailed directory rows overlap and should not be summed.
 - Scan uses provider-specific locations. By default it inspects internal volumes only. Select an external disk by volume UUID, device identifier or exact mount point. Disk metadata may show other volumes for context. Project discovery requires configured roots and `--include-projects`. Categories are `development`, `applications`, `projects` and `system`.
 - Symlinks have zero attributed target bytes. For an explicitly selected destination volume the Android provider can inspect a directly linked SDK or AVD as a separate inventory root. It leaves the link intact. Missing or disconnected drives give no cleanup authority.
+- `scan` leaves Trash out by default. Use `dsm scan --include-trash` to include `~/.Trash` in the `misc` provider. `stats --verbose` also inventories Trash during its home directory walk. If macOS denies access, DSM reports partial coverage (exit 3) and an unknown size. It never changes permissions or empties Trash.
 - Use `--binary` for MiB/GiB instead of decimal MB/GB. Use `--no-color` or set `NO_COLOR` for plain terminal output. Partial scans may mean that macOS denied access. Check the listed paths and privacy settings yourself if more coverage is needed.
 
 ### Reading the terminal report
@@ -107,7 +109,7 @@ Run `dsm providers` for the installed catalog. Absent locations and optional too
 | `android` | SDK, NDK, build tools, platforms, system images and virtual devices. Honors Android SDK and AVD environment paths. Use [SDK Manager](https://developer.android.com/tools/sdkmanager) or Device Manager manually. |
 | `swiftpm`, `xcode`, `cocoapods` | Isolated SwiftPM manifests and recognized DerivedData build intermediates/indexes are reviewable after shutdown. Archives, simulators, device data, package repositories and CocoaPods data are inventory only. |
 | `chrome`, `electron` | Chrome and Canary standard profile caches and exact known caches under Notion, Figma, Bruno, Spotify, Steam and Codex. The scanner uses the spelling on disk for Bruno and TypeScript so case-insensitive volumes do not produce duplicate findings. Only regenerable named cache directories are eligible after shutdown. Sessions, web storage and offline data are protected. Codex runtimes are inventoried separately. |
-| `logs`, `misc` | User and registered app logs, node-gyp, TypeScript, updater caches, wallpapers, Downloads and Trash are inventory only. |
+| `logs`, `misc` | User and registered app logs, node-gyp, TypeScript, updater caches, wallpapers, Downloads and opt-in Trash are inventory only. |
 | `system` | APFS roles, VM, Preboot, Recovery, System and snapshot counts where available. No snapshot deletion, APFS repair or system changes. |
 
 ## Configuration and history

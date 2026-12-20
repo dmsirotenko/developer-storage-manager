@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { excluded, locate, measure, volumeAt } from "../core/filesystem.js";
+import { excluded, locate, measure, trashAccessGap, volumeAt } from "../core/filesystem.js";
 import type { Context } from "../types/index.js";
 import { errorCode, pool, unique, validPath } from "../utils/common.js";
 
@@ -64,7 +64,11 @@ export async function stats(ctx: Context, verbose: boolean) {
                 reported.add(p);
               },
             });
-            if (m.partial) coverage.push(`Incomplete ${path} (${m.issues.join(", ")})`);
+            if (m.partial)
+              coverage.push(
+                trashAccessGap(ctx, path, m.issues) ??
+                  `Incomplete ${path} (${m.issues.join(", ")})`,
+              );
             inventory.push({
               path,
               volumeId: volume.id,
@@ -72,9 +76,9 @@ export async function stats(ctx: Context, verbose: boolean) {
               logicalBytes: m.logical,
               status: m.partial ? "partial" : "complete",
             });
-          } catch {
+          } catch (e) {
             host.signal.throwIfAborted();
-            coverage.push(`Unable to measure ${path}`);
+            coverage.push(trashAccessGap(ctx, path, [errorCode(e)]) ?? `Unable to measure ${path}`);
           }
         });
       } catch (e) {

@@ -82,6 +82,14 @@ export async function locate(fs: Files, p: string) {
   }
 }
 export const identity = (e: Entry) => `${e.dev}:${e.ino}`;
+function denied(code: string) {
+  return code === "EACCES" || code === "EPERM";
+}
+export function trashAccessGap(ctx: Context, path: string, issues: string[]) {
+  if (path === join(ctx.host.home, ".Trash") && issues.some(denied))
+    return "macOS denied access to Trash (~/.Trash). Its size could not be fully measured.";
+}
+
 export type Manifest = Map<string, Entry>;
 export async function measure(
   ctx: Context,
@@ -100,6 +108,7 @@ export async function measure(
   const digest = createHash("sha256");
   let allocated = 0,
     logical = 0,
+    unavailable = false,
     partial = false,
     unsafe = false;
   const issues = new Set<string>();
@@ -166,12 +175,14 @@ export async function measure(
     await visit(root, initial);
   } catch (err) {
     signal.throwIfAborted();
+    // A denied root listing reveals only the directory inode, not a useful size.
+    unavailable = denied(errorCode(err));
     gap(errorCode(err));
   }
   if (bytes(allocated) === null || bytes(logical) === null) gap("size outside safe integer range");
   return {
-    allocated: partial && allocated === 0 ? null : bytes(allocated),
-    logical: partial && logical === 0 ? null : bytes(logical),
+    allocated: unavailable || (partial && allocated === 0) ? null : bytes(allocated),
+    logical: unavailable || (partial && logical === 0) ? null : bytes(logical),
     partial,
     unsafe,
     issues: [...issues],

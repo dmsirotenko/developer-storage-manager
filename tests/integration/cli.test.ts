@@ -4,6 +4,7 @@ import { expect, it } from "vitest";
 import { execute } from "../../src/core/cleaner.js";
 import { select } from "../../src/core/planner.js";
 import { scan } from "../../src/core/scanner.js";
+import { miscellaneous } from "../../src/providers/applications.js";
 import { fake, fixture } from "../fixtures/host.js";
 
 const target = ".dartServer/.analysis-driver";
@@ -31,6 +32,61 @@ it("keeps stats, scans, previews and invalid apply requests read-only", async ()
   expect((await cli(["stats"], [], "linux")).stderr).toContain("macOS");
   expect(await fs.readdir(home)).toEqual([".dartServer"]);
 });
+it.each(["EPERM", "EACCES"])(
+  "keeps Trash optional and reports denied inventory honestly (%s)",
+  async (code) => {
+    const { host, cli, write, path } = await fixture();
+    await write(".Trash/item");
+    await write("Downloads/file");
+    const trash = path(".Trash");
+    const { stat, list } = host.fs;
+    let probed = false;
+    host.fs.stat = async (p) => {
+      if (p === trash) probed = true;
+      return stat(p);
+    };
+    const basic = await cli(["scan"], [miscellaneous]);
+    expect(basic.exit).toBe(0);
+    expect(basic.envelope.scope.includeTrash).toBe(false);
+    expect((await cli(["clean", "--dry-run"], [miscellaneous])).exit).toBe(0);
+    expect(probed).toBe(false);
+    expect((await cli(["clean", "--include-trash"], [miscellaneous])).exit).toBe(2);
+    const scanTrash = () => cli(["scan", "--include-trash"], [miscellaneous]);
+    const allowed = await scanTrash();
+    expect(allowed.exit).toBe(0);
+    expect(allowed.envelope.scope.includeTrash).toBe(true);
+    expect(allowed.envelope.result).toMatchObject({
+      candidates: expect.arrayContaining([
+        expect.objectContaining({ path: trash, risk: "protected", measurementStatus: "complete" }),
+      ]),
+    });
+    host.fs.list = async (p) => {
+      if (p === trash) throw Object.assign(Error(), { code });
+      return list(p);
+    };
+    const denied = await scanTrash();
+    expect(denied.exit).toBe(3);
+    expect(denied.envelope.partial).toBe(true);
+    expect(denied.envelope.errors).toEqual([expect.stringContaining("denied access to Trash")]);
+    const missing = { path: trash, allocatedBytes: null, logicalBytes: null };
+    expect(denied.envelope.result).toMatchObject({
+      candidates: expect.arrayContaining([
+        expect.objectContaining({ ...missing, measurementStatus: "unavailable" }),
+        expect.objectContaining({ path: path("Downloads"), measurementStatus: "complete" }),
+      ]),
+    });
+    const stats = await cli(["stats", "--verbose"]);
+    expect(stats.exit).toBe(3);
+    expect(stats.envelope.result).toMatchObject({
+      inventory: expect.arrayContaining([expect.objectContaining(missing)]),
+    });
+    host.fs.stat = async (p) => {
+      if (p === trash) throw Object.assign(Error(), { code });
+      return stat(p);
+    };
+    expect((await scanTrash()).envelope.errors).toEqual(denied.envelope.errors);
+  },
+);
 it("applies only the verified fixture plan, stores a private history, refuses overwrite", async () => {
   const { root, write, cli } = await fixture();
   const plan = join(root, "selected.json");

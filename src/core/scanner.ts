@@ -12,7 +12,15 @@ import type {
   Volume,
 } from "../types/index.js";
 import { errorCode, hash, pool, UsageError, validPath, within } from "../utils/common.js";
-import { excluded, identity, inScope, locate, measure, volumeAt } from "./filesystem.js";
+import {
+  excluded,
+  identity,
+  inScope,
+  locate,
+  measure,
+  trashAccessGap,
+  volumeAt,
+} from "./filesystem.js";
 import { preconditions, unexpected } from "./safety.js";
 
 export async function scan(ctx: Context, registry: Provider[]): Promise<Scan> {
@@ -95,7 +103,9 @@ export async function scan(ctx: Context, registry: Provider[]): Promise<Scan> {
         return entry;
       } catch (e) {
         host.signal.throwIfAborted();
-        if (errorCode(e) !== "ENOENT") gap(`Cannot inspect ${p} (${errorCode(e)})`);
+        const code = errorCode(e);
+        if (code !== "ENOENT")
+          gap(trashAccessGap(ctx, p, [code]) ?? `Cannot inspect ${p} (${code})`);
       }
     };
     const add = async (path: string, f: Finding) => {
@@ -107,7 +117,11 @@ export async function scan(ctx: Context, registry: Provider[]): Promise<Scan> {
       const m = await measure(ctx, path, entry, {
         reject: rule ? (p) => unexpected(p, provider.id, rule.risk === "review") : undefined,
       });
-      if (m.partial) gap(`Incomplete measurement at ${path} (${m.issues.join(", ")})`);
+      if (m.partial)
+        gap(
+          trashAccessGap(ctx, path, m.issues) ??
+            `Incomplete measurement at ${path} (${m.issues.join(", ")})`,
+        );
       let block = rule?.blocked;
       if (rule && !block) {
         if (m.partial) block = "Incomplete coverage";

@@ -1,13 +1,13 @@
 import { Command, CommanderError, Option } from "commander";
 import { ZodError } from "zod";
-import { type Scope, scopeSchema } from "../config/schema.js";
+import { scopeSchema } from "../config/schema.js";
 import { type Store, storage } from "../config/store.js";
 import { selectDisk } from "../core/disk.js";
 import { readPlan, totals } from "../core/planner.js";
 import { scan } from "../core/scanner.js";
 import { jsonDocument } from "../reporters/json.js";
 import { plain, terminal } from "../reporters/terminal.js";
-import type { Host, Provider } from "../types/index.js";
+import type { Host, Provider, ScanScope } from "../types/index.js";
 import { UsageError, unique } from "../utils/common.js";
 import { Cancelled, checkOptions, clean, type Options } from "./clean.js";
 import { stats } from "./stats.js";
@@ -53,6 +53,7 @@ function program(output: (s: string) => void) {
         .addOption(
           new Option("--summary", "show storage and savings totals only").conflicts("verbose"),
         )
+        .option("--include-trash", "include the user Trash in read-only misc inventory")
         .option("--verbose", "list every finding with paths, effects and preconditions");
     else
       c.description("Preview safe items by default. Applying is permanent.")
@@ -82,7 +83,7 @@ export async function main(argv: string[], host: Host, registry: Provider[], io:
   const warnings: string[] = [],
     errors: string[] = [];
   let command = argv.find((a) => !a.startsWith("-")) ?? "help";
-  let scope: Partial<Scope> = {},
+  let scope: Partial<ScanScope> = {},
     result: unknown = null,
     text = "",
     exit = 0,
@@ -92,7 +93,7 @@ export async function main(argv: string[], host: Host, registry: Provider[], io:
   });
   async function perform(cmd: Command) {
     command = cmd.parent?.name() === "config" ? `config ${cmd.name()}` : cmd.name();
-    const o = cmd.optsWithGlobals<Options & Partial<Scope> & { provider?: string[] }>();
+    const o = cmd.optsWithGlobals<Options & Partial<ScanScope> & { provider?: string[] }>();
     const printer = terminal(
       !plainOutput && (o.color === true || (autoColor && (io.stdoutTTY ?? io.tty))),
       !!o.binary,
@@ -129,7 +130,7 @@ export async function main(argv: string[], host: Host, registry: Provider[], io:
     const plan = o.plan ? readPlan(await store.load(o.plan), host.now()) : undefined;
     if (plan && (o.volume || o.provider || o.category || o.risk || o.includeProjects))
       throw new UsageError("Saved plans already contain their scan scope");
-    const selected =
+    const selected: ScanScope =
       plan?.scope ??
       scopeSchema.parse({
         volume: o.volume,
@@ -138,6 +139,7 @@ export async function main(argv: string[], host: Host, registry: Provider[], io:
         risk: o.risk,
         includeProjects: o.includeProjects,
       });
+    if (command === "scan") selected.includeTrash = !!o.includeTrash;
     scope = selected;
     const disks = selectDisk(await host.disks(), scope.volume);
     const ctx = { host, config, scope: selected, disks };

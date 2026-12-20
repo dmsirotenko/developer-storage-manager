@@ -109,7 +109,9 @@ export type ProviderResult = {
   warnings: string[];
   errors: string[];
 };
-export type Context = { host: Host; config: Config; scope: Scope; disks: Disks };
+// Optional report-only inventory is outside the scope of saved cleanup plans.
+export type ScanScope = Scope & { includeTrash?: boolean };
+export type Context = { host: Host; config: Config; scope: ScanScope; disks: Disks };
 export type Finding = {
   label: string;
   reason: string;
