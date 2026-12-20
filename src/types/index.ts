@@ -3,7 +3,7 @@ import type { Config, Scope } from "../config/schema.js";
 export type Entry = {
   dev: string;
   ino: string;
-  kind: "file" | "dir" | "link" | "other";
+  kind: "file" | "dir" | "link" | "socket" | "other";
   size: number;
   blocks: number;
   modified: number;
@@ -25,7 +25,12 @@ export type CommandResult = { code: number; out: string; warning: boolean };
 export type Runner = (
   bin: string,
   args: string[],
-  options?: { readOnly?: boolean; input?: string; env?: Record<string, string> },
+  options?: {
+    readOnly?: boolean;
+    writeRoots?: string[];
+    input?: string;
+    env?: Record<string, string>;
+  },
 ) => Promise<CommandResult>;
 export interface Volume {
   id: string;

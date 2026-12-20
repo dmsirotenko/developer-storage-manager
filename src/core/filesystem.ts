@@ -11,7 +11,15 @@ export const files: Files = {
     return {
       dev: String(s.dev),
       ino: String(s.ino),
-      kind: s.isDirectory() ? "dir" : s.isFile() ? "file" : s.isSymbolicLink() ? "link" : "other",
+      kind: s.isDirectory()
+        ? "dir"
+        : s.isFile()
+          ? "file"
+          : s.isSymbolicLink()
+            ? "link"
+            : s.isSocket()
+              ? "socket"
+              : "other",
       size: Number(s.size),
       blocks: Number(s.blocks),
       modified: Number(s.mtimeMs),
@@ -111,7 +119,7 @@ export async function measure(
       if (options.link) options.link(p, await fs.link(p));
       return;
     }
-    if (e.kind === "other") {
+    if (e.kind === "other" || e.kind === "socket") {
       unsafe = true;
       return;
     }

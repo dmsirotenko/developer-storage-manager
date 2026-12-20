@@ -8,10 +8,11 @@ import { files } from "./filesystem.js";
 export function runner(signal: AbortSignal, home: string): Runner {
   return async (bin, args, opts = {}) => {
     signal.throwIfAborted();
-    const profile = "(version 1)(allow default)(deny file-write*)(deny network*)";
+    const sandbox = opts.readOnly || !!opts.writeRoots;
+    const profile = `(version 1)(allow default)(deny file-write*)(deny network*)(allow file-write-data (literal "/dev/null"))${(opts.writeRoots ?? []).map((root) => `(allow file-write* (subpath ${JSON.stringify(root)}))`).join("")}`;
     const result = await execa(
-      opts.readOnly ? "/usr/bin/sandbox-exec" : bin,
-      opts.readOnly ? ["-p", profile, bin, ...args] : args,
+      sandbox ? "/usr/bin/sandbox-exec" : bin,
+      sandbox ? ["-p", profile, bin, ...args] : args,
       {
         cwd: "/",
         extendEnv: false,

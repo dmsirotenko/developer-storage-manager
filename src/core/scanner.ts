@@ -92,13 +92,15 @@ export async function scan(ctx: Context, registry: Provider[]): Promise<Scan> {
       const volume = volumeAt(ctx, entry);
       if (!volume) return;
       const rule = f.rule;
-      const m = await measure(ctx, path, entry, { capture: rule?.kind === "remove" });
+      const m = await measure(ctx, path, entry, {
+        capture: rule?.kind === "remove" || rule?.kind.startsWith("npm-"),
+      });
       if (m.partial) gap(`Incomplete measurement at ${path} (${m.issues.join(", ")})`);
       let block = rule?.blocked;
       if (rule && !block) {
         if (m.partial) block = "Incomplete coverage";
         else if (
-          rule.kind === "remove" &&
+          (rule.kind === "remove" || rule.kind.startsWith("npm-")) &&
           (m.unsafe || [...m.manifest.keys()].some((p) => unexpected(p, provider.id)))
         )
           block = "Linked, sensitive, unowned or unexpected content";
