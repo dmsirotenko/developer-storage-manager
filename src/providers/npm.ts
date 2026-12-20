@@ -61,7 +61,7 @@ export const npm: Provider = {
         rule: {
           kind,
           risk: "review",
-          processes: /npm|npx|yarn|pnpm/i,
+          processes: /^(?:.*\/)?(?:npm|npx|yarn(?:pkg)?|pnpm|pnpx)(?:-cli)?(?:\.[cm]?js)?(?:\s|$)/i,
           evidence,
           blocked: !supported || !known ? "Unverified npm capabilities or cache layout" : undefined,
         },

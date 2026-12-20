@@ -1,5 +1,6 @@
 import * as fs from "node:fs/promises";
 import { expect, it } from "vitest";
+import { checkActivity } from "../../src/core/process.js";
 import { scan } from "../../src/core/scanner.js";
 import { dockerDesktop } from "../../src/providers/docker.js";
 import { gradle } from "../../src/providers/gradle.js";
@@ -37,6 +38,14 @@ it("probes npm offline without running maintenance and rejects unattended review
   expect(calls).not.toContain("cache verify");
   await npm.native?.("npm-clean", path(".npm/_cacache"), ctx);
   expect(calls.at(-1)).toBe("cache clean --force");
+  let ps = "/opt/pnpm/tools/node\n/opt/npm-check-updates";
+  host.activity = checkActivity(async (bin) =>
+    bin === "/bin/ps" ? ok(ps) : { code: 1, warning: false, out: "" },
+  );
+  expect((await scan(ctx, [npm])).selections.size).toBe(2);
+  for (ps of ["npm run dev", "npx tsc", "/bin/pnpm", "yarn install", "/bin/npm-cli.js"]) {
+    expect((await scan(ctx, [npm])).selections.size).toBe(0);
+  }
 });
 it("uses only Homebrew previews and does not parse localized reclaim estimates", async () => {
   const { host, ctx, dir, path } = await fixture();

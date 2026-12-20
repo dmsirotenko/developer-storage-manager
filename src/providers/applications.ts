@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { applicationProcess } from "../core/process.js";
 import { electronApps } from "../core/safety.js";
 import type { Discovery, Provider } from "../types/index.js";
 
@@ -6,6 +7,23 @@ import type { Discovery, Provider } from "../types/index.js";
 // volumes produces aliases that fail the exact canonical-path safety checks.
 async function registeredNames(ctx: Discovery, parent: string, names: string[]) {
   return (await ctx.list(ctx.home("Library", parent))).filter((name) => names.includes(name));
+}
+
+const browser = applicationProcess(
+  /^(?:(?:Google )?Chrome(?: Canary| Beta| Dev| for Testing)?|Chromium)(?: Helper(?: \([^)]+\))?)?$/i,
+  /^chrome_crashpad_handler$/i,
+);
+function electronProcess(app: string) {
+  const aliases =
+    app === "Steam"
+      ? "Steam|steam_osx|steamwebhelper"
+      : app === "Figma"
+        ? "Figma|FigmaAgent|figma_agent"
+        : app;
+  return applicationProcess(
+    new RegExp(`^(?:${aliases})(?: Helper| Updater|-updater)?(?: \\([^)]+\\))?$`, "i"),
+    /^(?:Electron(?: Helper(?: \([^)]+\))?)?|ShipIt)$/i,
+  );
 }
 
 export const chrome: Provider = {
@@ -26,7 +44,7 @@ export const chrome: Provider = {
             label: `${app} ${profile} ${sub}`,
             reason: "Regenerable browser cache",
             effect: "Pages may load more slowly while content is downloaded again.",
-            rule: { kind: "remove", risk: "safe", processes: /chrome|chromium/i },
+            rule: { kind: "remove", risk: "safe", processes: browser },
           });
         }
       }
@@ -60,7 +78,7 @@ export const electron: Provider = {
             rule: {
               kind: "remove",
               risk: "safe",
-              processes: new RegExp(`${app}|Electron|ShipIt`, "i"),
+              processes: electronProcess(app),
             },
           });
         }

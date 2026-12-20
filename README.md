@@ -72,7 +72,7 @@ Replace `<candidate-id>` with an ID from a fresh scan. Quote paths containing sp
 | REVIEW | Versions, native maintenance or project data. Each selected item requires approval in a terminal. |
 | PROTECTED | Inventory only. There is no override. |
 
-Only **ready** items are actionable. Close the associated IDE, browser, build, daemon or updater before rescanning. The tool never stops applications. Where shutdown is required it checks running processes and open files. Incomplete evidence, uncertain identity, exclusions, open files and unexpected tree contents can block a candidate. Age and size influence recommendations, never prove safety.
+Only **ready** items are actionable. Close the associated IDE, browser, build, daemon or updater before rescanning. The tool never stops applications. Where shutdown is required it checks running processes and open files. The scanner uses app bundles to distinguish shared Chromium and Electron helpers, and checks package manager executable names and process titles. An unidentified Electron or ShipIt helper can still block a cache. Blocked items distinguish running tools, open files and unavailable shutdown checks. Incomplete evidence, uncertain identity, exclusions, open files and unexpected tree contents can block a candidate. Age and size influence recommendations, never prove safety.
 
 The following commands **can permanently change data**.
 

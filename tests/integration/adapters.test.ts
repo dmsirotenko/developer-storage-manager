@@ -5,7 +5,7 @@ import { expect, it } from "vitest";
 import { stats } from "../../src/commands/stats.js";
 import { storage } from "../../src/config/store.js";
 import { discover, selectDisk } from "../../src/core/disk.js";
-import { idleCheck, runner } from "../../src/core/process.js";
+import { checkActivity, runner } from "../../src/core/process.js";
 import { terminal } from "../../src/reporters/terminal.js";
 import type { Runner } from "../../src/types/index.js";
 import { fixture } from "../fixtures/host.js";
@@ -34,16 +34,16 @@ it("requires both process and open file checks without warnings", async () => {
     bin === "/bin/ps"
       ? { out: active ? "dart" : "other", code: 0, warning: false }
       : { out: open ? "p333" : "", code: open ? 0 : 1, warning };
-  const check = () => idleCheck(run)(/dart/, "/mock", false);
-  expect(await check()).toBe(true);
+  const check = () => checkActivity(run)(/dart/, "/mock", false);
+  expect(await check()).toBe("idle");
   warning = true;
-  expect(await check()).toBe(false);
+  expect(await check()).toBe("unknown");
   warning = false;
   open = true;
-  expect(await check()).toBe(false);
+  expect(await check()).toBe("open");
   open = false;
   active = true;
-  expect(await check()).toBe(false);
+  expect(await check()).toBe("running");
 });
 it.each([true, false])(
   "handles shared container discovery and restricted diskutil (available %s)",

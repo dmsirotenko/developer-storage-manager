@@ -159,8 +159,12 @@ export async function preconditions(
     )
       return "Related tool scope not verified";
   }
-  if (rule.processes && !(await ctx.host.idle(rule.processes, path, entry.kind === "file")))
-    return "Active process, open file or uncertain shutdown";
+  if (rule.processes) {
+    const activity = await ctx.host.activity(rule.processes, path, entry.kind === "file");
+    if (activity === "running") return "Related application or tool is running";
+    if (activity === "open") return "Files are still open";
+    if (activity !== "idle") return "Could not verify shutdown and open files";
+  }
   return;
 }
 

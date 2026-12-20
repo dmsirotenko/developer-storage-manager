@@ -64,7 +64,7 @@ it.each(["link", "replacement", "disconnect", "remount", "busy", "alias", "abort
       await fs.rename(file, `${file}2`);
       await fs.writeFile(file, "new");
     }
-    if (change === "busy") host.idle = async () => false;
+    if (change === "busy") host.activity = async () => "running";
     if (change === "alias")
       host.run = async () => ({ code: 0, out: "com.apple.FinderInfo", warning: false });
     if (change === "disconnect" || change === "remount")

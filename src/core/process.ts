@@ -77,12 +77,31 @@ export function runner(signal: AbortSignal, home: string): Runner {
   };
 }
 
-export function idleCheck(run: Runner): Host["idle"] {
+// macOS comm can contain a full bundle path, a bare executable, or a
+// process title. Shared Chromium/Electron helpers belong to their bundle.
+export function applicationProcess(owner: RegExp, ambiguous: RegExp) {
+  return (command: string) => {
+    const parts = command.split("/");
+    const bundles = parts.filter((part) => /\.app$/i.test(part));
+    if (bundles.some((part) => owner.test(part.slice(0, -4)))) return true;
+    const executable = parts.at(-1) ?? "";
+    return owner.test(executable) || (!bundles.length && ambiguous.test(executable));
+  };
+}
+
+export function checkActivity(run: Runner): Host["activity"] {
   return async (pattern, path, file) => {
     const ps = await run("/bin/ps", ["-axo", "comm="]);
-    if (ps.code || ps.warning || !ps.out.trim() || pattern.test(ps.out)) return false;
+    if (ps.code || ps.warning || !ps.out.trim()) return "unknown";
+    for (const line of ps.out.split("\n")) {
+      const command = line.trim();
+      if (typeof pattern === "function" ? pattern(command) : pattern.test(command))
+        return "running";
+    }
     const open = await run("/usr/sbin/lsof", ["-nP", "-F", "p", ...(file ? ["--"] : ["+D"]), path]);
-    return open.code === 1 && !open.warning && !open.out;
+    if (open.warning) return "unknown";
+    if (open.code === 0 && open.out.trim()) return "open";
+    return open.code === 1 && !open.out ? "idle" : "unknown";
   };
 }
 export function liveHost(signal: AbortSignal): Host {
@@ -97,6 +116,6 @@ export function liveHost(signal: AbortSignal): Host {
     signal,
     now: Date.now,
     disks: () => discover(files, run),
-    idle: idleCheck(run),
+    activity: checkActivity(run),
   };
 }

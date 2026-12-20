@@ -72,7 +72,7 @@ export async function fixture() {
     uid: s.uid,
     now: () => Date.UTC(2026, 6, 12),
     disks: async () => structuredClone(disks),
-    idle: async () => true,
+    activity: async () => "idle",
     run: async (bin) => ({ code: bin === "/usr/bin/xattr" ? 0 : 127, out: "", warning: false }),
     signal: controller.signal,
     env: {},

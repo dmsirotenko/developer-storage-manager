@@ -2,6 +2,7 @@ import * as fs from "node:fs/promises";
 import { join } from "node:path";
 import { build } from "plist";
 import { expect, it } from "vitest";
+import { checkActivity } from "../../src/core/process.js";
 import { registry } from "../../src/core/registry.js";
 import { scan } from "../../src/core/scanner.js";
 import { android } from "../../src/providers/mobile.js";
@@ -67,8 +68,49 @@ it("restricts Electron and Chrome to named cache locations and preserves state",
   const data = await scan(ctx, registry);
   expect(data.selections.size).toBe(3);
   expect(data.candidates.every((c) => !c.path.includes("Unknown"))).toBe(true);
-  ctx.host.idle = async () => false;
+  ctx.host.activity = async () => "running";
   expect((await scan(ctx, registry)).selections.size).toBe(0);
+});
+it("attributes Chromium helpers to their app and keeps ambiguous helpers blocked", async () => {
+  const { ctx, write, host } = await fixture();
+  for (const root of [
+    "Application Support/Notion",
+    "Application Support/Code",
+    "Caches/Google/Chrome/Default",
+  ])
+    await write(`Library/${root}/Cache/item`);
+  ctx.scope.providers = ["electron", "chrome", "vscode"];
+  let commands = "";
+  let open = false;
+  host.activity = checkActivity(async (bin) =>
+    bin === "/bin/ps"
+      ? { out: commands, code: 0, warning: false }
+      : { out: open ? "p123" : "", code: open ? 0 : 1, warning: false },
+  );
+  async function blocked(ps: string, reason = "running") {
+    commands = ps;
+    const { candidates } = await scan(ctx, registry);
+    const caches = candidates.filter((c) => c.risk === "safe");
+    expect(caches).toHaveLength(3);
+    const denied = caches.filter((c) => c.readiness === "blocked");
+    expect(denied.every((c) => c.reason.includes(reason))).toBe(true);
+    return denied.map((c) => c.providerId).sort();
+  }
+  const helper = "Contents/Frameworks/Electron Framework.framework/Helpers/chrome_crashpad_handler";
+  expect(
+    await blocked(`/Applications/Visual Studio Code.app/${helper}\n/Notion/test\nCodexBar`),
+  ).toEqual(["vscode"]);
+  expect(await blocked(`/Applications/Notion.app/${helper}`)).toEqual(["electron"]);
+  expect(await blocked("Google Chrome Canary Helper (GPU)\nNotion Helper (Renderer)")).toEqual([
+    "chrome",
+    "electron",
+  ]);
+  expect(await blocked("Electron")).toEqual(["electron", "vscode"]);
+  expect(await blocked("ShipIt")).toEqual(["electron", "vscode"]);
+  expect(await blocked("Code - Insiders Helper (Plugin)")).toEqual(["vscode"]);
+  expect(await blocked("", "Could not verify")).toHaveLength(3);
+  open = true;
+  expect(await blocked("other", "still open")).toHaveLength(3);
 });
 it("measures the actual Bruno and TypeScript entries once on case-insensitive volumes", async () => {
   const { write, host, ctx, path } = await fixture();

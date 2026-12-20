@@ -52,6 +52,8 @@ export interface Container {
   freeBytes: number | null;
 }
 export type Disks = { volumes: Volume[]; containers: Container[]; coverage: string[] };
+export type ProcessMatcher = RegExp | ((command: string) => boolean);
+export type Activity = "idle" | "running" | "open" | "unknown";
 export interface Host {
   home: string;
   env: Readonly<Record<string, string | undefined>>;
@@ -61,7 +63,7 @@ export interface Host {
   signal: AbortSignal;
   now: () => number;
   disks: () => Promise<Disks>;
-  idle: (pattern: RegExp, path: string, file: boolean) => Promise<boolean>;
+  activity: (pattern: ProcessMatcher, path: string, file: boolean) => Promise<Activity>;
 }
 export type Risk = "safe" | "review" | "protected";
 export type Category = NonNullable<Scope["category"]>;
@@ -70,7 +72,7 @@ export type Native =
 export interface Rule {
   kind: "remove" | Native;
   risk: "safe" | "review";
-  processes?: RegExp;
+  processes?: ProcessMatcher;
   blocked?: string;
   evidence?: string;
   // Additional paths whose device, exclusions and existence must be checked.

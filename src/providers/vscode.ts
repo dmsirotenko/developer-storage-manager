@@ -1,11 +1,14 @@
 import { join } from "node:path";
 import semver from "semver";
 import { z } from "zod";
+import { applicationProcess } from "../core/process.js";
 import type { Discovery, Provider } from "../types/index.js";
 import { hash, overlaps } from "../utils/common.js";
 
-const code =
-  /visual studio code|code helper|\/code(?: - insiders)?$|code-insiders|vscode|extensionhost/im;
+const code = applicationProcess(
+  /^(?:(?:Visual Studio )?Code(?: - Insiders|-insiders)?|vscode(?:-insiders)?|extensionHost)(?: Helper(?: \([^)]+\))?)?$/i,
+  /^(?:Electron|ShipIt)$/i,
+);
 const token = z.string().regex(/^[a-z0-9_-]+$/i);
 const version = z.string().refine((v) => semver.valid(v) === v);
 const manifest = z.object({
