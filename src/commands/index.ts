@@ -1,10 +1,11 @@
 import { Command, CommanderError } from "commander";
 import { ZodError } from "zod";
-import { envelopeSchema, type Scope, scopeSchema } from "../config/schema.js";
+import { type Scope, scopeSchema } from "../config/schema.js";
 import { type Store, storage } from "../config/store.js";
 import { selectDisk } from "../core/disk.js";
 import { readPlan, totals } from "../core/planner.js";
 import { scan } from "../core/scanner.js";
+import { jsonDocument } from "../reporters/json.js";
 import { plain, terminal } from "../reporters/terminal.js";
 import type { Host, Provider } from "../types/index.js";
 import { UsageError, unique } from "../utils/common.js";
@@ -194,21 +195,27 @@ export async function main(argv: string[], host: Host, registry: Provider[], io:
   }
   if (host.signal.aborted) exit = 4;
   for (const msg of unique([...warnings, ...errors])) io.err(`${plain(msg)}\n`);
-  if (json)
-    io.out(
-      `${JSON.stringify(
-        envelopeSchema.parse({
-          schemaVersion: 1,
-          command,
-          scope,
-          timestamp: new Date(host.now()).toISOString(),
-          result,
-          warnings: unique(warnings),
-          errors: unique(errors),
-          partial: exit === 3 || exit === 4,
-        }),
-      )}\n`,
-    );
-  else io.out(text);
+  if (json) {
+    const envelope = {
+      schemaVersion: 1 as const,
+      command,
+      scope,
+      timestamp: new Date(host.now()).toISOString(),
+      result,
+      warnings: unique(warnings),
+      errors: unique(errors),
+      partial: exit === 3 || exit === 4,
+    };
+    try {
+      io.out(jsonDocument(envelope));
+    } catch {
+      const problem = "Could not validate the command result";
+      io.err(`${problem}\n`);
+      io.out(
+        jsonDocument({ ...envelope, result: null, errors: [...errors, problem], partial: true }),
+      );
+      return 1;
+    }
+  } else io.out(text);
   return exit;
 }

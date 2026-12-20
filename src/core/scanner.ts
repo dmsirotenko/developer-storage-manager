@@ -105,7 +105,7 @@ export async function scan(ctx: Context, registry: Provider[]): Promise<Scan> {
       if (!volume) return;
       const rule = f.rule;
       const m = await measure(ctx, path, entry, {
-        reject: rule ? (p) => unexpected(p, provider.id) : undefined,
+        reject: rule ? (p) => unexpected(p, provider.id, rule.risk === "review") : undefined,
       });
       if (m.partial) gap(`Incomplete measurement at ${path} (${m.issues.join(", ")})`);
       let block = rule?.blocked;

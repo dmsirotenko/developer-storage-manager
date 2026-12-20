@@ -103,3 +103,33 @@ it("never grants filesystem authority to broad targets or another provider", asy
     );
   }
 });
+
+it("rejects unsafe JSON measurements and estimates on blocked findings", async () => {
+  const { candidateSchema } = await import("../../src/reporters/json.js");
+  const { ctx, write } = await fixture();
+  await write(".dartServer/.analysis-driver/item");
+  const [item] = (await scan(ctx, [fake])).candidates;
+  expect(candidateSchema.safeParse(item).success).toBe(true);
+  expect(
+    candidateSchema.safeParse({ ...item, readiness: "blocked", estimatedReclaimableBytes: 100 })
+      .success,
+  ).toBe(false);
+  expect(
+    candidateSchema.safeParse({ ...item, allocatedBytes: Number.MAX_SAFE_INTEGER + 1 }).success,
+  ).toBe(false);
+});
+it.each([
+  "note.pdf",
+  "main.ts",
+  "data.sqlite",
+  "auth.json",
+  ".git/HEAD",
+  "LocalHistory/entry",
+  "Session Storage/db",
+])("blocks unexpected sensitive cache contents (%s)", async (name) => {
+  const { ctx, write } = await fixture();
+  await write(`.dartServer/.analysis-driver/${name}`);
+  const data = await scan(ctx, [fake]);
+  expect(data.selections.size).toBe(0);
+  expect(data.candidates[0]?.estimatedReclaimableBytes).toBeNull();
+});

@@ -102,3 +102,23 @@ it("isolates provider errors without leaking tool output", async () => {
   expect(run.stdout + run.stderr).not.toContain("sensitive");
   expect(run.envelope.result).toMatchObject({ candidates: [{ providerId: "dart" }] });
 });
+
+it("produces one valid JSON report for the entire catalog and repeatable provider filters", async () => {
+  const { registry } = await import("../../src/core/registry.js");
+  const { cli, write } = await fixture();
+  await write(`${target}/x`);
+  await write("Library/Application Support/Code/Code Cache/cache");
+  const all = await cli(["scan", "--no-color"], registry);
+  expect(all.exit, all.stderr).toBe(0);
+  expect(all.stdout.trim().split("\n")).toHaveLength(1);
+  expect(all.stdout).not.toContain("\u001b");
+  const pair = await cli(
+    ["scan", "--provider", "vscode", "--provider", "dart", "--risk", "safe"],
+    registry,
+  );
+  expect(pair.exit, pair.stderr).toBe(0);
+  expect(pair.envelope.result).toMatchObject({
+    providerResults: [{ providerId: "vscode" }, { providerId: "dart" }],
+  });
+  expect((await cli(["scan", "--provider", "unknown"], registry)).exit).toBe(2);
+});

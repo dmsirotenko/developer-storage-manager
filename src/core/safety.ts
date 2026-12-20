@@ -165,13 +165,14 @@ export async function preconditions(
 }
 
 const sensitive =
-  /^(?:\.git|\.hg|\.svn|\.ssh|\.env(?:\..*)?|\.npmrc|\.netrc|\.codex|\.claude|credentials|keychains?|LocalHistory|Backups|Sessions?|Local Storage|IndexedDB|Session Storage|Service Worker|WebStorage|Cookies|Preferences|User|workspaceStorage|globalStorage|.*\.(?:alias|webloc|db|sqlite3?|keychain|pem|p12|kdbx))$/i;
-export function unexpected(p: string, provider: string) {
+  /^(?:\.git|\.hg|\.svn|\.ssh|\.env(?:\..*)?|\.npmrc|\.netrc|\.codex|\.claude|credentials|auth\.json|gradle\.properties|keychains?|LocalHistory|Backups|Sessions?|Local Storage|IndexedDB|Session Storage|Service Worker|WebStorage|Cookies|Preferences|User|workspaceStorage|globalStorage|.*\.(?:alias|webloc|db|sqlite3?|keychain|pem|p12|kdbx|docx?|xlsx?|pdf|pages|numbers|key|bak))$/i;
+export function unexpected(p: string, provider: string, reviewedExtension = false) {
   const name = basename(p);
   return (
     !validPath(p) ||
     sensitive.test(name) ||
-    (provider === "projects" && /\.(?:py|ts|tsx|js|dart|rs|java|kt|swift|go|sh)$/i.test(name))
+    (!(provider === "vscode" && reviewedExtension) &&
+      /\.(?:py|ts|tsx|js|dart|rs|java|kt|swift|go|sh|c|cpp|hpp|rb|php)$/i.test(name))
   );
 }
 

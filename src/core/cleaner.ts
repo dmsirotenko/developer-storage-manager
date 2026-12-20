@@ -22,7 +22,11 @@ async function revalidate(ctx: Context, original: Selection) {
   const m = await measure(current, c.path, entry, { capture: rule.kind === "remove" });
   if (m.partial || fingerprint(volume, entry, m.digest, rule) !== c.fingerprint) return;
   if (rule.kind === "remove") {
-    if (m.unsafe || [...m.manifest.keys()].some((p) => unexpected(p, c.providerId))) return;
+    if (
+      m.unsafe ||
+      [...m.manifest.keys()].some((p) => unexpected(p, c.providerId, rule.risk === "review"))
+    )
+      return;
     // Finder aliases carry FinderInfo. Reject the entire tree if metadata is ambiguous.
     const attrs = await host.run("/usr/bin/xattr", ["-rs", c.path]);
     if (attrs.code || attrs.warning || /com\.apple\.(FinderInfo|ResourceFork)/.test(attrs.out))
