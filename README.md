@@ -158,3 +158,7 @@ npm pack --dry-run
 ```
 
 Tests use temporary directories, synthetic allocation and APFS data, fake processes, injected command responses and a fake executable. Apply tests operate on isolated fixtures. For a live macOS smoke test use read-only commands such as `node dist/cli.js stats --json`. Native cleanup against real tools is outside the automated test suite.
+
+## License
+
+Released under the [MIT License](LICENSE).
