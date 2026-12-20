@@ -1,5 +1,6 @@
 import { Command, CommanderError, Option } from "commander";
 import { ZodError } from "zod";
+import pkg from "../../package.json" with { type: "json" };
 import { scopeSchema } from "../config/schema.js";
 import { type Store, storage } from "../config/store.js";
 import { selectDisk } from "../core/disk.js";
@@ -25,7 +26,7 @@ export interface IO {
 const repeat = (value: string, old: string[] = []) => [...old, value];
 function program(output: (s: string) => void) {
   const p = new Command("developer-storage-manager")
-    .version("1.0.0")
+    .version(pkg.version)
     .description("Inspect developer storage on macOS and review maintenance actions")
     .configureHelp({ showGlobalOptions: true })
     .configureOutput({ writeOut: output, writeErr: () => {} })

@@ -4,6 +4,17 @@ A local macOS command-line tool for inspecting developer storage, reviewing main
 
 **Start with `dsm stats` and `dsm scan`.** Running `dsm clean` previews eligible safe items. Removal is permanent and requires an explicit selection and `--apply`. There is no rollback, automatic cleanup, telemetry or cloud service.
 
+## Install or update from npm
+
+On macOS with Node.js 24 or newer, install the latest release and check the version.
+
+```sh
+npm install --global developer-storage-manager@latest
+dsm --version
+```
+
+To run a read-only scan without a global installation, use `npx developer-storage-manager@latest scan`.
+
 ## Install from source
 
 Use macOS and Node.js 24 or newer with npm. From the repository root, run

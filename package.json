@@ -1,6 +1,6 @@
 {
   "name": "developer-storage-manager",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "license": "MIT",
   "description": "Inspect macOS developer storage and review carefully scoped maintenance actions.",
   "type": "module",
