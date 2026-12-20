@@ -57,6 +57,7 @@ export function terminal(color: boolean, binary: boolean) {
         c.risk.toUpperCase() +
         " / " +
         c.readiness +
+        (c.recommended ? " · above threshold" : "") +
         "\n";
       text +=
         "  " +

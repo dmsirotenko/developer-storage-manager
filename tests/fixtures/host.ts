@@ -61,7 +61,14 @@ export async function fixture() {
   };
   const host: Host = {
     home,
-    fs: { ...files },
+    fs: {
+      ...files,
+      async stat(p) {
+        if (!p.startsWith(`${root}/`) && p !== root && !root.startsWith(`${p}/`))
+          throw Object.assign(Error(), { code: "ENOENT" });
+        return files.stat(p);
+      },
+    },
     uid: s.uid,
     now: () => Date.UTC(2026, 6, 12),
     disks: async () => structuredClone(disks),

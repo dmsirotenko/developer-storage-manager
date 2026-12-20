@@ -141,6 +141,14 @@ export async function scan(ctx: Context, registry: Provider[]): Promise<Scan> {
               ...(rule.processes ? ["Close related tools and files"] : []),
             ]
           : [],
+        recommended:
+          !!rule &&
+          !block &&
+          m.allocated !== null &&
+          m.allocated >=
+            (provider.id === "dart"
+              ? config.thresholds.dartCacheRecommendationBytes
+              : config.thresholds.minCandidateBytes),
         modifiedAt: new Date(entry.modified).toISOString(),
         fingerprint: fingerprint(volume.id, entry, m.digest, rule),
       };

@@ -88,6 +88,7 @@ export interface Candidate {
   reason: string;
   consequences: string[];
   preconditions: string[];
+  recommended?: boolean;
   modifiedAt?: string;
   fingerprint: string;
 }
