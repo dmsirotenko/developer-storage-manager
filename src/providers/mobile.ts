@@ -118,7 +118,10 @@ export const android: Provider = {
       "Library/Android",
       names.find((n) => n.toLowerCase() === "sdk") ?? "sdk",
     );
-    for (const p of unique([sdk ?? fallback, ...(sdk ? [] : [ctx.home("Library/Android/SDK")])]))
+    for (const p of unique([
+      sdk ?? fallback,
+      ...(sdk || names.length ? [] : [ctx.home("Library/Android/SDK")]),
+    ]))
       await androidRoot(ctx, p, "Android SDK");
     await androidRoot(
       ctx,

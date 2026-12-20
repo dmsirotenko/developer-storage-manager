@@ -35,6 +35,9 @@ async function registrations(ctx: Discovery, root: string, support: string) {
   const profiles = join(support, "User/profiles");
   const files = [join(root, "extensions.json")];
   if (ctx.config.excludedPaths.some((p) => overlaps(p, profiles) || overlaps(p, root))) return;
+  if (ctx.config.excludedPaths.some((p) => overlaps(p, join(support, "User")))) return;
+  const user = join(support, "User");
+  if ((await ctx.list(support)).includes("User") && !(await ctx.inspect(user))) return;
   const names = await ctx.list(profiles);
   // Missing profile registries, including redirected ones, cannot prove non-use.
   if (!names.length) {
@@ -50,6 +53,32 @@ async function registrations(ctx: Discovery, root: string, support: string) {
     const data = registered.safeParse(await json(ctx, path));
     if (!data.success) return;
     active.push(...data.data);
+  }
+  // The CLI can add references, but never establishes that an on-disk version is unused.
+  const insiders = support.endsWith(" - Insiders");
+  const app = insiders ? "Visual Studio Code - Insiders.app" : "Visual Studio Code.app";
+  const bin = insiders ? "code-insiders" : "code";
+  for (const folder of ["/Applications", ctx.home("Applications")]) {
+    const cli = join(folder, app, "Contents/Resources/app/bin", bin);
+    const file = await ctx.inspect(cli);
+    if (file?.kind !== "file" || ![0, ctx.host.uid].includes(file.uid) || (file.mode & 0o002) !== 0)
+      continue;
+    const help = await ctx.host.run(cli, ["--help"], { readOnly: true });
+    if (
+      help.code ||
+      !help.out.includes("--list-extensions") ||
+      !help.out.includes("--show-versions")
+    )
+      continue;
+    const result = await ctx.host.run(cli, ["--list-extensions", "--show-versions"], {
+      readOnly: true,
+    });
+    if (result.code || result.warning) continue;
+    for (const line of result.out.split("\n")) {
+      const item = /^([a-z0-9_-]+\.[a-z0-9_-]+)@([^\s]+)$/i.exec(line);
+      if (item?.[1] && item[2] && semver.valid(item[2]))
+        active.push({ identifier: { id: item[1] }, version: item[2] });
+    }
   }
   return active;
 }

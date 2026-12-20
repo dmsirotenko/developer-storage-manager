@@ -9,9 +9,10 @@ import type {
   ProviderResult,
   Scan,
   Selection,
+  Volume,
 } from "../types/index.js";
-import { errorCode, hash, pool, UsageError, validPath } from "../utils/common.js";
-import { excluded, identity, locate, measure, volumeAt } from "./filesystem.js";
+import { errorCode, hash, pool, UsageError, validPath, within } from "../utils/common.js";
+import { excluded, identity, inScope, locate, measure, volumeAt } from "./filesystem.js";
 import { preconditions, unexpected } from "./safety.js";
 
 export async function scan(ctx: Context, registry: Provider[]): Promise<Scan> {
@@ -48,15 +49,25 @@ export async function scan(ctx: Context, registry: Provider[]): Promise<Scan> {
       if (!candidates.has(item.id)) result.count++;
       candidates.set(item.id, item);
     };
+    let detected = false;
     const inspect = async (p: string): Promise<Entry | undefined> => {
       host.signal.throwIfAborted();
       if (!validPath(p) || excluded(ctx, p)) return;
+      // Do not even probe configured paths under unrelated mounted volumes.
+      if (
+        p.startsWith("/Volumes/") &&
+        !ctx.disks.volumes.some(
+          (v) => v.mount && v.mount !== "/" && within(v.mount, p) && inScope(ctx, v),
+        )
+      )
+        return;
       try {
         const found = await locate(host.fs, p);
         if (!found) return;
         const { entry, path } = found;
         const volume = volumeAt(ctx, entry);
         if (!volume) return;
+        detected = true;
         if (entry.kind === "link") {
           const target = await host.fs.link(path);
           put({
@@ -94,16 +105,13 @@ export async function scan(ctx: Context, registry: Provider[]): Promise<Scan> {
       if (!volume) return;
       const rule = f.rule;
       const m = await measure(ctx, path, entry, {
-        capture: rule?.kind === "remove" || rule?.kind.startsWith("npm-"),
+        reject: rule ? (p) => unexpected(p, provider.id) : undefined,
       });
       if (m.partial) gap(`Incomplete measurement at ${path} (${m.issues.join(", ")})`);
       let block = rule?.blocked;
       if (rule && !block) {
         if (m.partial) block = "Incomplete coverage";
-        else if (
-          (rule.kind === "remove" || rule.kind.startsWith("npm-")) &&
-          (m.unsafe || [...m.manifest.keys()].some((p) => unexpected(p, provider.id)))
-        )
+        else if ((rule.kind === "remove" || rule.kind.startsWith("npm-")) && m.unsafe)
           block = "Linked, sensitive, unowned or unexpected content";
         else
           try {
@@ -134,7 +142,7 @@ export async function scan(ctx: Context, registry: Provider[]): Promise<Scan> {
         confidence: m.partial || m.unsafe ? "low" : "medium",
         risk: rule?.risk ?? "protected",
         readiness: rule && !block ? "ready" : "blocked",
-        reason: [f.reason, block].filter(Boolean).join(". "),
+        reason: block ? `${f.reason.replace(/\.$/, "")}. ${block}` : f.reason,
         consequences: rule
           ? [f.effect ?? "Permanent removal. Rebuilding may require downloads."]
           : [],
@@ -153,7 +161,7 @@ export async function scan(ctx: Context, registry: Provider[]): Promise<Scan> {
               ? config.thresholds.dartCacheRecommendationBytes
               : config.thresholds.minCandidateBytes),
         modifiedAt: new Date(entry.modified).toISOString(),
-        fingerprint: fingerprint(volume.id, entry, m.digest, rule),
+        fingerprint: fingerprint(volume, entry, m.digest, rule),
       };
       put(candidate);
       if (rule && !block && (!scope.risk || scope.risk === rule.risk))
@@ -189,7 +197,13 @@ export async function scan(ctx: Context, registry: Provider[]): Promise<Scan> {
     try {
       result.status = (await provider.detect?.(discovery)) ?? "available";
       if (result.status === "available") await provider.scan(discovery);
-      if (!provider.detect && !result.count && !result.warnings.length && !result.details.length)
+      if (
+        !provider.detect &&
+        !detected &&
+        !result.count &&
+        !result.warnings.length &&
+        !result.details.length
+      )
         result.status = "unavailable";
     } catch {
       host.signal.throwIfAborted();
@@ -200,6 +214,7 @@ export async function scan(ctx: Context, registry: Provider[]): Promise<Scan> {
       for (const [id, s] of selections)
         if (s.provider === provider) {
           s.candidate.readiness = "blocked";
+          s.candidate.recommended = false;
           s.candidate.estimatedReclaimableBytes = null;
           s.candidate.reason += ". Incomplete provider coverage";
           selections.delete(id);
@@ -213,6 +228,17 @@ export async function scan(ctx: Context, registry: Provider[]): Promise<Scan> {
     providerResults,
   };
 }
-export function fingerprint(volume: string, entry: Entry, digest: string, rule: Finding["rule"]) {
-  return hash(volume, identity(entry), digest, rule?.risk, rule?.evidence, rule?.related);
+export function fingerprint(volume: Volume, entry: Entry, digest: string, rule: Finding["rule"]) {
+  return hash(
+    volume.id,
+    volume.containerId,
+    volume.device,
+    volume.mount,
+    volume.internal,
+    identity(entry),
+    digest,
+    rule?.risk,
+    rule?.evidence,
+    rule?.related,
+  );
 }

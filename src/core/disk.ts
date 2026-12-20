@@ -98,6 +98,9 @@ export async function discover(fs: Files, run: Runner): Promise<Disks> {
   });
   for (const { key, info, mount, dev, reading } of details) {
     const device = id(info.DeviceIdentifier) ?? reading?.device;
+    if (mount && reading && reading.device !== device)
+      d.coverage.push("Device identity changed during inventory");
+    if (mount && key.startsWith("/") && mount !== key) continue;
     if (!device) {
       d.coverage.push(`Missing disk information for ${key}`);
       continue;

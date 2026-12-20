@@ -89,6 +89,7 @@ export async function measure(
   initial: Entry,
   options: {
     capture?: boolean;
+    reject?: (path: string) => boolean;
     large?: (path: string, size: number) => void;
     link?: (path: string, target: string) => void;
   } = {},
@@ -112,6 +113,7 @@ export async function measure(
       gap("mount boundary");
       return;
     }
+    if (options.reject?.(p)) unsafe = true;
     if (options.capture) manifest.set(p, e);
     digest.update(JSON.stringify([p, identity(e), e.stamp]));
     if (e.kind === "link") {
@@ -137,6 +139,11 @@ export async function measure(
     }
     if ((await fs.real(p)) !== p) {
       gap("redirected path");
+      return;
+    }
+    const check = await fs.stat(p);
+    if (check.kind !== "dir" || identity(check) !== identity(e)) {
+      gap("directory replaced");
       return;
     }
     const names = await fs.list(p);

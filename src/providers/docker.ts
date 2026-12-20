@@ -45,7 +45,7 @@ async function local(ctx: Context) {
     return;
   // Pin the endpoint instead of relying on a mutable default context.
   const call = (args: string[], input?: string) =>
-    host.run(docker, ["--host", endpoint.out, ...args], { input });
+    host.run(docker, ["--host", endpoint.out, ...args], { input, readOnly: true, socket });
   const info = await call(["info", "--format", "{{.OperatingSystem}}|{{.ID}}"]);
   if (info.code || !/^Docker Desktop\|[a-z0-9:-]+$/i.test(info.out)) return;
   return { call, id: info.out, endpoint: endpoint.out };
@@ -137,6 +137,7 @@ export const dockerDesktop: Provider = {
           kind,
           risk: "review",
           blocked: supported ? undefined : "Local prune capability or builder not verified",
+          related: [image],
           evidence: hash(data.id, data.endpoint, data.summary, build),
         },
       });

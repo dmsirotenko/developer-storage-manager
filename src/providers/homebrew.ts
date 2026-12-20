@@ -73,7 +73,7 @@ export const homebrew: Provider = {
         rule: {
           kind,
           risk: "review",
-          processes: /brew|homebrew/i,
+          processes: /(?:^|\/)brew(?:\.rb)?$|Homebrew\/Library\/Homebrew|ruby/im,
           related: [prefix, cellar],
           evidence: hash(preview?.out, prefix),
           blocked,

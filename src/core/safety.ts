@@ -93,7 +93,7 @@ export function allowed(ctx: Context, provider: string, p: string, rule: Rule) {
       return (
         ctx.scope.includeProjects &&
         ctx.config.projectRoots.some((root) => within(root, dirname(p))) &&
-        [".pytest_cache", "__pycache__", ".turbo", ".vite"].includes(basename(p))
+        [".pytest_cache", "__pycache__"].includes(basename(p))
       );
     default:
       return false;
@@ -112,7 +112,8 @@ export async function safeLocation(ctx: Context, path: string, v: Volume, file =
     !validPath(path)
   )
     return false;
-  if (!v.internal && !within(v.mount, path)) return false;
+  if (v.mount !== "/System/Volumes/Data" && !within(v.mount, path)) return false;
+  if (ctx.disks.volumes.some((other) => other.mount === path)) return false;
   let onVolume = false;
   for (const p of components(path)) {
     const s = await fs.stat(p);
@@ -154,7 +155,7 @@ export async function preconditions(
     if (
       !validPath(other) ||
       ctx.config.excludedPaths.some((x) => overlaps(x, other)) ||
-      !(await safeLocation(ctx, other, v))
+      !(await safeLocation(ctx, other, v, provider === "docker"))
     )
       return "Related tool scope not verified";
   }
@@ -168,6 +169,7 @@ const sensitive =
 export function unexpected(p: string, provider: string) {
   const name = basename(p);
   return (
+    !validPath(p) ||
     sensitive.test(name) ||
     (provider === "projects" && /\.(?:py|ts|tsx|js|dart|rs|java|kt|swift|go|sh)$/i.test(name))
   );
@@ -183,7 +185,15 @@ export async function removeTree(
 ) {
   const { fs, signal } = ctx.host;
   const root = selection.candidate.path;
-  if (!manifest.has(root)) throw Error("Missing root");
+  if (
+    !manifest.has(root) ||
+    selection.rule.kind !== "remove" ||
+    !allowed(ctx, selection.provider.id, root, selection.rule)
+  )
+    throw Error("Invalid removal scope");
+  const modified = new Set<string>();
+  const initial = manifest.get(root);
+  if (!initial || initial.dev !== selection.volume.dev) throw Error("Unexpected volume");
   for (const [path, expected] of [...manifest].reverse()) {
     signal.throwIfAborted();
     if (!within(root, path) || excluded(ctx, path) || !["file", "dir"].includes(expected.kind))
@@ -198,7 +208,7 @@ export async function removeTree(
             before.kind !== actual.kind ||
             before.uid !== actual.uid ||
             before.mode !== actual.mode ||
-            (actual.kind === "file" && actual.stamp !== before.stamp)))
+            (!modified.has(part) && actual.stamp !== before.stamp)))
       )
         throw Error("Tree changed");
     }
@@ -206,6 +216,7 @@ export async function removeTree(
     signal.throwIfAborted();
     if (expected.kind === "dir") await fs.rmdir(path);
     else await fs.unlink(path);
+    modified.add(dirname(path));
     changed();
   }
 }

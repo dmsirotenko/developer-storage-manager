@@ -28,6 +28,7 @@ export type Runner = (
   options?: {
     readOnly?: boolean;
     writeRoots?: string[];
+    socket?: string;
     input?: string;
     env?: Record<string, string>;
   },

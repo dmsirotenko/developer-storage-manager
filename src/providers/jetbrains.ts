@@ -57,8 +57,10 @@ async function inventory(ctx: Discovery) {
         } catch {
           complete = false;
         }
-      if (typeof selector === "string" && ideVersion.test(selector)) installed.add(selector);
-      else complete = false;
+      if (typeof selector === "string" && ideVersion.test(selector)) {
+        installed.add(selector);
+        ctx.note(`Installed ${selector} in ${root}`);
+      } else complete = false;
     }
   }
   return { complete, installed: [...installed].sort() };
@@ -82,7 +84,9 @@ export const jetbrains: Provider = {
   category: "development",
   description: "Android Studio and JetBrains version inventory, stale indexes (review)",
   async scan(ctx) {
-    let applications: Awaited<ReturnType<typeof inventory>> | undefined;
+    let applications = ctx.config.additionalApplicationRoots.length
+      ? await inventory(ctx)
+      : undefined;
     for (const vendor of ["Google", "JetBrains"]) {
       for (const type of ["Caches", "Application Support"]) {
         const root = ctx.home("Library", type, vendor);

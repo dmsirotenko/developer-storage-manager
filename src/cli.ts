@@ -3,6 +3,7 @@ import { main } from "./commands/index.js";
 import { liveHost } from "./core/process.js";
 import { registry } from "./core/registry.js";
 
+if (process.argv.includes("--no-color")) process.env.NO_COLOR = "1";
 const controller = new AbortController();
 process.on("SIGINT", () => controller.abort());
 process.exitCode = await main(process.argv.slice(2), liveHost(controller.signal), registry, {

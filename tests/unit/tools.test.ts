@@ -100,6 +100,7 @@ it.each(["ssh://production", "tcp://remote:1234", "unix:///tmp/untrusted"])(
 it("keeps Docker virtual sizes separate and pins the local endpoint", async () => {
   const { host, ctx, dir, write } = await fixture();
   await dir("Library/Application Support/Docker Desktop");
+  await write("Library/Containers/com.docker.docker/Data/vms/0/data/Docker.raw");
   const socket = await write(".docker/run/docker.sock");
   const stat = host.fs.stat;
   host.fs.stat = async (p) => (p === socket ? { ...(await stat(p)), kind: "socket" } : stat(p));
@@ -115,9 +116,9 @@ it("keeps Docker virtual sizes separate and pins the local endpoint", async () =
   const data = await scan(ctx, [dockerDesktop]);
   expect(data.selections.size).toBe(2);
   expect(
-    data.candidates.every(
-      (c) => c.reason.includes("22GB virtual") && c.estimatedReclaimableBytes === null,
-    ),
+    data.candidates
+      .filter((c) => c.risk === "review")
+      .every((c) => c.reason.includes("22GB virtual") && c.estimatedReclaimableBytes === null),
   ).toBe(true);
   expect(calls.every((c) => !c.includes("prune") || c.includes("--help"))).toBe(true);
   expect(await dockerDesktop.native?.("docker-build", "", ctx)).toBe(true);

@@ -17,7 +17,7 @@ const outcome = z.strictObject({
   status: z.enum(["success", "failed", "cancelled", "skipped"]),
   estimatedBytes: z.int().nullable(),
   error: z.string().optional(),
-  changed: z.boolean(),
+  changed: z.boolean().nullable(),
 });
 export const recordSchema = z.strictObject({
   schemaVersion: z.literal(1),
@@ -41,7 +41,8 @@ export interface Store {
 export async function loadJson(path: string) {
   try {
     const found = await locate(files, path);
-    if (found?.entry.kind !== "file" || found.path !== path) throw Error();
+    if (found?.entry.kind !== "file" || found.path !== path || found.entry.links !== 1)
+      throw Error();
     return JSON.parse((await files.read(path, 8 * 1024 * 1024)).toString()) as unknown;
   } catch (e) {
     if (errorCode(e) === "ENOENT") throw e;
@@ -104,7 +105,7 @@ export function storage(home: string, override?: string): Store {
       try {
         return configSchema.parse(await loadJson(path));
       } catch (e) {
-        if (errorCode(e) === "ENOENT") return defaults;
+        if (!override && errorCode(e) === "ENOENT") return defaults;
         throw new UsageError(
           "Invalid configuration. Check schema version, paths, thresholds and permissions.",
         );

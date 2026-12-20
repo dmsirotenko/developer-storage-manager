@@ -59,6 +59,13 @@ export async function clean(
       ids = response;
     } else ids = [];
   }
+  if (ids?.length) {
+    const blocked = scan.candidates.filter((c) => ids.includes(c.id) && c.readiness !== "ready");
+    if (blocked.length)
+      throw new UsageError(
+        `Ineligible selection. ${blocked.map((c) => `${c.id} ${c.reason}`).join(" · ")}`,
+      );
+  }
   const selected = select(scan, ids, plan);
   const saved = plan ?? planFor(ctx.scope, selected, host.now());
   const candidates = selected.map((s) => s.candidate);

@@ -8,11 +8,34 @@ import { files } from "./filesystem.js";
 export function runner(signal: AbortSignal, home: string): Runner {
   return async (bin, args, opts = {}) => {
     signal.throwIfAborted();
+    // Apple's /usr/bin/git shim may offer to install Command Line Tools. Only run
+    // an installed binary, and forbid subprocesses including repository filters.
+    const git = bin === "/usr/bin/git";
+    if (git) {
+      const candidates = [
+        "/Library/Developer/CommandLineTools/usr/bin/git",
+        "/Applications/Xcode.app/Contents/Developer/usr/bin/git",
+      ];
+      for (const path of candidates) {
+        const stat = await files.stat(path).catch(() => undefined);
+        if (stat?.kind === "file") {
+          bin = path;
+          break;
+        }
+      }
+      if (bin === "/usr/bin/git") return { code: 127, out: "", warning: false };
+    }
     const sandbox = opts.readOnly || !!opts.writeRoots;
     const profile = `(version 1)(allow default)(deny file-write*)(deny network*)(allow file-write-data (literal "/dev/null"))${(opts.writeRoots ?? []).map((root) => `(allow file-write* (subpath ${JSON.stringify(root)}))`).join("")}`;
+    const unixSocket = opts.socket
+      ? `(allow network-outbound (literal ${JSON.stringify(opts.socket)}))`
+      : "";
+    const restriction = git
+      ? `(deny process-exec)(allow process-exec (literal ${JSON.stringify(bin)}))`
+      : "";
     const result = await execa(
       sandbox ? "/usr/bin/sandbox-exec" : bin,
-      sandbox ? ["-p", profile, bin, ...args] : args,
+      sandbox ? ["-p", profile + restriction + unixSocket, bin, ...args] : args,
       {
         cwd: "/",
         extendEnv: false,
