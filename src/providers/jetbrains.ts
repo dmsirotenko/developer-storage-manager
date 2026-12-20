@@ -1,9 +1,9 @@
 import { join } from "node:path";
-import { parse } from "plist";
 import { z } from "zod";
 import { ideVersion } from "../core/safety.js";
 import type { Discovery, Provider } from "../types/index.js";
 import { hash, overlaps } from "../utils/common.js";
+import { parsePlist } from "../utils/plist.js";
 
 const productInfo = z.object({ dataDirectoryName: z.string().regex(ideVersion) });
 const productPattern =
@@ -32,11 +32,7 @@ async function inventory(ctx: Discovery) {
       const meta = await ctx.read(join(contents, "Info.plist"));
       let info: z.infer<typeof bundle> | undefined;
       try {
-        info = meta
-          ? bundle.safeParse(
-              parse(meta.subarray(0, 6).toString() === "bplist" ? meta : meta.toString()),
-            ).data
-          : undefined;
+        info = meta ? bundle.safeParse(parsePlist(meta)).data : undefined;
       } catch {
         info = undefined;
       }

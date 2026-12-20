@@ -1,9 +1,10 @@
-import { build } from "plist";
-import { expect, it } from "vitest";
+import { build, buildBinary } from "plist";
+import { expect, it, vi } from "vitest";
 import { registry } from "../../src/core/registry.js";
 import { scan } from "../../src/core/scanner.js";
 import { olderRelease } from "../../src/providers/jetbrains.js";
 import { vscode } from "../../src/providers/vscode.js";
+import { parsePlist } from "../../src/utils/plist.js";
 import { fixture } from "../fixtures/host.js";
 
 async function historical() {
@@ -72,6 +73,29 @@ it("reproduces historic estimates while preserving active versions, history and 
     risk: "safe",
     recommended: true,
   });
+});
+it("accepts padded XML and binary plists but blocks malformed app metadata without stderr", async () => {
+  const { ctx, write } = await historical();
+  ctx.scope.providers = ["jetbrains"];
+  const bundle = { CFBundleIdentifier: "org.example.unrelated" };
+  const xml = build(bundle);
+  const target = "Applications/Example.app/Contents/Info.plist";
+  const errors = vi.spyOn(console, "error");
+  const warnings = vi.spyOn(console, "warn");
+  try {
+    await write(target, `${xml}\n\0\0`);
+    expect((await scan(ctx, registry)).selections.size).toBe(1);
+    expect(parsePlist(Buffer.from(buildBinary(bundle)))).toEqual(bundle);
+    for (const suffix of ["extra", "\0extra", "<plist/>"]) {
+      await write(target, xml + suffix);
+      expect((await scan(ctx, registry)).selections.size).toBe(0);
+    }
+    expect(errors).not.toHaveBeenCalled();
+    expect(warnings).not.toHaveBeenCalled();
+  } finally {
+    errors.mockRestore();
+    warnings.mockRestore();
+  }
 });
 it("respects active profiles and blocks unknown coverage", async () => {
   const { ctx, write } = await historical();

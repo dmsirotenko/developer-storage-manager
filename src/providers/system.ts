@@ -1,7 +1,7 @@
-import { parse } from "plist";
 import { z } from "zod";
 import { inScope } from "../core/filesystem.js";
 import type { Provider } from "../types/index.js";
+import { parsePlist } from "../utils/plist.js";
 
 export const system: Provider = {
   id: "system",
@@ -33,7 +33,7 @@ export const system: Provider = {
       try {
         const { Snapshots } = z
           .object({ Snapshots: z.array(z.unknown()) })
-          .parse(parse(result.out));
+          .parse(parsePlist(result.out));
         ctx.note(`${v.device} · ${Snapshots.length} APFS snapshots, excluded from estimates`);
       } catch {
         ctx.warn(`Unknown snapshot format on ${v.device}`);

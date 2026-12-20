@@ -1,15 +1,15 @@
 import { join } from "node:path";
-import { parse } from "plist";
 import { z } from "zod";
 import type { Container, Disks, Files, Runner, Volume } from "../types/index.js";
 import { bytes, pool, UsageError, validPath } from "../utils/common.js";
+import { parsePlist } from "../utils/plist.js";
 
 const object = z.record(z.string(), z.unknown());
 const records = z.array(object);
 function decode(raw: string) {
   if (!raw.includes("<plist")) return {} as Record<string, unknown>;
   try {
-    return object.parse(parse(raw, { bigint: true }));
+    return object.parse(parsePlist(raw, { bigint: true }));
   } catch {
     return {} as Record<string, unknown>;
   }
