@@ -3,6 +3,14 @@
   "version": "1.1.0",
   "license": "MIT",
   "description": "Inspect macOS developer storage and review carefully scoped maintenance actions.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dmsirotenko/developer-storage-manager.git"
+  },
+  "homepage": "https://github.com/dmsirotenko/developer-storage-manager#readme",
+  "bugs": {
+    "url": "https://github.com/dmsirotenko/developer-storage-manager/issues"
+  },
   "type": "module",
   "engines": {
     "node": ">=24"
