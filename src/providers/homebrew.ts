@@ -46,7 +46,7 @@ export const homebrew: Provider = {
     if (!auto.code && auto.out.includes("--dry-run")) {
       const preview = await probe(["autoremove", "--dry-run"]);
       if (!preview.code)
-        ctx.warn(
+        ctx.note(
           preview.out.trim()
             ? "Homebrew autoremove produced a preview. Review it manually with brew autoremove --dry-run."
             : "Homebrew autoremove reported no output.",

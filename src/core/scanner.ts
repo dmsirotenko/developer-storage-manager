@@ -33,6 +33,7 @@ export async function scan(ctx: Context, registry: Provider[]): Promise<Scan> {
       providerId: provider.id,
       status: "unavailable",
       count: 0,
+      details: [],
       warnings: [],
       errors: [],
     };
@@ -164,6 +165,7 @@ export async function scan(ctx: Context, registry: Provider[]): Promise<Scan> {
       inspect,
       add,
       gap,
+      note: (msg) => result.details.push(msg),
       warn,
       async list(path) {
         if ((await inspect(path))?.kind !== "dir") return [];
@@ -187,7 +189,7 @@ export async function scan(ctx: Context, registry: Provider[]): Promise<Scan> {
     try {
       result.status = (await provider.detect?.(discovery)) ?? "available";
       if (result.status === "available") await provider.scan(discovery);
-      if (!provider.detect && !result.count && !result.warnings.length)
+      if (!provider.detect && !result.count && !result.warnings.length && !result.details.length)
         result.status = "unavailable";
     } catch {
       host.signal.throwIfAborted();

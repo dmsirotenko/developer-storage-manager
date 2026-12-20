@@ -102,6 +102,7 @@ export type ProviderResult = {
   providerId: string;
   status: Detection;
   count: number;
+  details: string[];
   warnings: string[];
   errors: string[];
 };
@@ -119,6 +120,7 @@ export interface Discovery extends Context {
   list: (path: string) => Promise<string[]>;
   read: (path: string) => Promise<Buffer | undefined>;
   add: (path: string, detail: Finding) => Promise<void>;
+  note: (message: string) => void;
   warn: (message: string) => void;
   gap: (message: string) => void;
 }

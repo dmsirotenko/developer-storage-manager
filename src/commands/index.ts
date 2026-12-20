@@ -148,7 +148,14 @@ export async function main(argv: string[], host: Host, registry: Provider[], io:
         totalsByProviderAndRisk: totals(candidates, true),
         providerResults,
       };
-      if (!json) text = printer.disks(disks) + printer.candidates(candidates);
+      if (!json)
+        text =
+          printer.disks(disks) +
+          providerResults
+            .flatMap((p) => p.details)
+            .map((s) => `${plain(s)}\n`)
+            .join("") +
+          printer.candidates(candidates);
     } else {
       const run = await clean(ctx, found, o, tty, store, printer, io.out, plan);
       result = run.result;

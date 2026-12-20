@@ -7,6 +7,7 @@ import { bytes, pool, UsageError, validPath } from "../utils/common.js";
 const object = z.record(z.string(), z.unknown());
 const records = z.array(object);
 function decode(raw: string) {
+  if (!raw.includes("<plist")) return {} as Record<string, unknown>;
   try {
     return object.parse(parse(raw, { bigint: true }));
   } catch {

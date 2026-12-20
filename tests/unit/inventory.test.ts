@@ -1,0 +1,103 @@
+import * as fs from "node:fs/promises";
+import { join } from "node:path";
+import { build } from "plist";
+import { expect, it } from "vitest";
+import { registry } from "../../src/core/registry.js";
+import { scan } from "../../src/core/scanner.js";
+import { android } from "../../src/providers/mobile.js";
+import { system } from "../../src/providers/system.js";
+import { fixture } from "../fixtures/host.js";
+
+it("attributes SDK and AVD links only on explicitly selected external storage", async () => {
+  const { host, ctx, dir, root, path, disks } = await fixture();
+  const mount = join(root, "External Drive");
+  await dir("Library/Android");
+  await dir(".android");
+  for (const [name, source] of [
+    ["SDK", "Library/Android/SDK"],
+    ["AVD", ".android/avd"],
+  ] as const) {
+    const dest = join(mount, name);
+    await fs.mkdir(dest, { recursive: true });
+    await fs.writeFile(join(dest, "image"), "fixture");
+    await fs.symlink(dest, path(source));
+  }
+  const stat = host.fs.stat;
+  host.fs.stat = async (p) =>
+    p.startsWith(mount) ? { ...(await stat(p)), dev: "external-dev" } : stat(p);
+  const source = disks.volumes[0];
+  if (!source) throw Error();
+  disks.volumes.push({
+    ...source,
+    internal: false,
+    dev: "external-dev",
+    mount,
+    device: "disk7s1",
+    containerId: "other",
+    id: "external",
+  });
+  const internal = await scan(ctx, [android]);
+  expect(internal.candidates).toHaveLength(2);
+  expect(
+    internal.candidates.every((c) => c.allocatedBytes === 0 && c.volumeId === "internal"),
+  ).toBe(true);
+  ctx.scope.volume = mount;
+  const external = await scan(ctx, [android]);
+  expect(external.candidates).toHaveLength(2);
+  expect(
+    external.candidates.every(
+      (c) => c.volumeId === "external" && c.risk === "protected" && c.allocatedBytes,
+    ),
+  ).toBe(true);
+  expect((await fs.lstat(path(".android/avd"))).isSymbolicLink()).toBe(true);
+});
+it("restricts Electron and Chrome to named cache locations and preserves state", async () => {
+  const { write, ctx } = await fixture();
+  for (const p of [
+    "Application Support/Notion/Cache/index",
+    "Application Support/Notion/Local Storage/Cache/content",
+    "Application Support/Figma/GPUCache/Sessions/state",
+    "Caches/Google/Chrome/Default/Cache/content",
+    "Caches/Google/Chrome Canary/Profile 2/Code Cache/data",
+    "Caches/Google/Chrome/Default/IndexedDB/data",
+    "Caches/Unknown/Cache/file",
+  ])
+    await write(`Library/${p}`);
+  ctx.scope.category = "applications";
+  const data = await scan(ctx, registry);
+  expect(data.selections.size).toBe(3);
+  expect(data.candidates.every((c) => !c.path.includes("Unknown"))).toBe(true);
+  ctx.host.idle = async () => false;
+  expect((await scan(ctx, registry)).selections.size).toBe(0);
+});
+it("keeps archives, Pub global state and simulators report-only", async () => {
+  const { write, ctx } = await fixture();
+  const derived = `Library/Developer/Xcode/DerivedData/Example-${"a".repeat(28)}`;
+  for (const p of [
+    `${derived}/info.plist`,
+    `${derived}/Index.noindex/index`,
+    `${derived}/Build/Products/binary`,
+    "Library/Developer/Xcode/Archives/private",
+    "Library/Developer/CoreSimulator/devices",
+    ".pub-cache/global_packages/bin",
+    "Library/Caches/CocoaPods/download",
+  ])
+    await write(p);
+  ctx.scope.providers = ["xcode", "pub", "cocoapods"];
+  const data = await scan(ctx, registry);
+  expect(data.selections.size).toBe(1);
+  expect(data.candidates.filter((c) => c.risk === "review").map((c) => c.label)).toEqual([
+    expect.stringContaining("Index.noindex"),
+  ]);
+});
+it("reports snapshots separately without exposing names or adding to estimates", async () => {
+  const { host, ctx } = await fixture();
+  host.run = async (_, args) => {
+    expect(args).toEqual(["apfs", "listSnapshots", "-plist", "disk2s1"]);
+    return { code: 0, out: build({ Snapshots: [{ SnapshotName: "sensitive" }] }), warning: false };
+  };
+  const data = await scan(ctx, [system]);
+  expect(data.providerResults[0]?.details.join(" ")).toContain("1 APFS snapshots");
+  expect(JSON.stringify(data)).not.toContain("sensitive");
+  expect(data.selections.size).toBe(0);
+});
