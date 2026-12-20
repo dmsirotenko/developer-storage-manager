@@ -1,6 +1,12 @@
 import { join } from "node:path";
 import { electronApps } from "../core/safety.js";
-import type { Provider } from "../types/index.js";
+import type { Discovery, Provider } from "../types/index.js";
+
+// Use the actual directory entry. Probing every spelling on case-insensitive
+// volumes produces aliases that fail the exact canonical-path safety checks.
+async function registeredNames(ctx: Discovery, parent: string, names: string[]) {
+  return (await ctx.list(ctx.home("Library", parent))).filter((name) => names.includes(name));
+}
 
 export const chrome: Provider = {
   id: "chrome",
@@ -32,9 +38,10 @@ export const electron: Provider = {
   category: "applications",
   description: "Known Notion, Figma, Bruno, Spotify, Steam and Codex caches",
   async scan(ctx) {
-    for (const app of electronApps) {
-      for (const parent of ["Caches", "Application Support"]) {
-        const root = ctx.home("Library", parent, app);
+    for (const parent of ["Caches", "Application Support"]) {
+      for (const directory of await registeredNames(ctx, parent, electronApps)) {
+        const app = directory === "bruno" ? "Bruno" : directory;
+        const root = ctx.home("Library", parent, directory);
         await ctx.add(root, {
           label: `${app} ${parent}`,
           reason: "Preserve user state, sessions, offline data and settings.",
@@ -80,7 +87,12 @@ export const logs: Provider = {
       label: "User logs",
       reason: "May contain diagnostic history or active logs. Age alone is insufficient.",
     });
-    for (const app of [...electronApps, "JetBrains", "Google", "Homebrew"])
+    for (const app of await registeredNames(ctx, "Logs", [
+      ...electronApps,
+      "JetBrains",
+      "Google",
+      "Homebrew",
+    ]))
       await ctx.add(ctx.home("Library/Logs", app), {
         label: `${app} logs`,
         reason: "Rotation and active use unverified.",
@@ -92,11 +104,11 @@ export const miscellaneous: Provider = {
   category: "applications",
   description: "Updater, build caches, wallpapers, Downloads and Trash (inventory)",
   async scan(ctx) {
+    const typescript = await registeredNames(ctx, "Caches", ["typescript", "TypeScript"]);
     for (const path of [
       "Library/Caches/node-gyp",
       ".cache/node-gyp",
-      "Library/Caches/typescript",
-      "Library/Caches/TypeScript",
+      ...typescript.map((name) => join("Library/Caches", name)),
       "Library/Caches/bruno-updater",
       "Library/Caches/notion-updater",
       "Library/Application Support/com.apple.wallpaper",

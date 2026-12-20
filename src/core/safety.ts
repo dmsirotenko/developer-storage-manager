@@ -3,7 +3,7 @@ import type { Context, Entry, Rule, Selection, Volume } from "../types/index.js"
 import { overlaps, pathKey, validPath, within } from "../utils/common.js";
 import { components, excluded, identity, inScope, type Manifest } from "./filesystem.js";
 
-export const electronApps = ["Notion", "Figma", "Bruno", "Spotify", "Steam", "Codex"];
+export const electronApps = ["Notion", "Figma", "Bruno", "bruno", "Spotify", "Steam", "Codex"];
 const chrome =
   /^Library\/Caches\/Google\/Chrome(?: Canary)?\/(?:Default|Profile \d+)\/(Cache|Code Cache|GPUCache|Media Cache)$/;
 const code =

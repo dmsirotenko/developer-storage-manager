@@ -70,6 +70,32 @@ it("restricts Electron and Chrome to named cache locations and preserves state",
   ctx.host.idle = async () => false;
   expect((await scan(ctx, registry)).selections.size).toBe(0);
 });
+it("measures the actual Bruno and TypeScript entries once on case-insensitive volumes", async () => {
+  const { write, host, ctx, path } = await fixture();
+  for (const name of ["Cache", "Code Cache", "GPUCache", "DawnGraphiteCache", "DawnWebGPUCache"])
+    await write(`Library/Application Support/bruno/${name}/index`);
+  await write("Library/Logs/bruno/app.log");
+  await write("Library/Caches/typescript/index");
+  const { stat, real } = host.fs;
+  const canonical = (p: string) =>
+    p.replace("/Bruno", "/bruno").replace("/TypeScript", "/typescript");
+  host.fs.stat = (p) => stat(canonical(p));
+  host.fs.real = (p) => real(canonical(p));
+  ctx.scope.providers = ["electron", "logs", "misc"];
+  const data = await scan(ctx, registry);
+  expect(data.providerResults.flatMap((p) => p.errors)).toEqual([]);
+  expect(data.candidates.filter((c) => /typescript/i.test(c.path)).map((c) => c.path)).toEqual([
+    path("Library/Caches/typescript"),
+  ]);
+  expect(data.candidates.filter((c) => c.path.includes("/bruno"))).toHaveLength(7);
+  expect(data.selections.size).toBe(5);
+  host.fs.real = async (p) => (p.endsWith("/bruno") ? path("elsewhere") : real(p));
+  const redirected = await scan(ctx, registry);
+  expect(redirected.providerResults.flatMap((p) => p.errors).join(" ")).toContain(
+    "redirected path",
+  );
+  expect(redirected.selections.size).toBe(0);
+});
 it("keeps archives, Pub global state and simulators report-only", async () => {
   const { write, ctx } = await fixture();
   const derived = `Library/Developer/Xcode/DerivedData/Example-${"a".repeat(28)}`;
