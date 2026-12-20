@@ -15,6 +15,7 @@ export type Options = {
   outputPlan?: string;
   plan?: string;
   verbose?: boolean;
+  summary?: boolean;
   json?: boolean;
   config?: string;
   binary?: boolean;
@@ -47,7 +48,7 @@ export async function clean(
   if (options.interactive) {
     const choices = [...scan.selections.values()].map(({ candidate: c }) => ({
       value: c.id,
-      label: plain(`${c.risk} ${c.path} · ${c.label}`),
+      label: printer.choice(c),
     }));
     if (choices.length) {
       const response = await multiselect({
@@ -74,12 +75,12 @@ export async function clean(
     if (options.outputPlan) await store.save(options.outputPlan, saved);
     return {
       result: { ...summary, dryRun: true, actions: [], metrics: [] },
-      text: `Preview only. No cleanup performed.\n${printer.candidates(candidates)}`,
+      text: printer.preview + printer.candidates(candidates, ctx.disks),
     };
   }
   authorize(selected, tty, !!options.yes, !!options.interactive);
   if (tty && selected.length) {
-    write(printer.candidates(candidates));
+    write(printer.candidates(candidates, ctx.disks));
     async function ask(message: string) {
       const answer = await confirm({ message, initialValue: false, signal: host.signal });
       if (isCancel(answer) || !answer) throw new Cancelled();

@@ -1,4 +1,4 @@
-import { Command, CommanderError } from "commander";
+import { Command, CommanderError, Option } from "commander";
 import { ZodError } from "zod";
 import { type Scope, scopeSchema } from "../config/schema.js";
 import { type Store, storage } from "../config/store.js";
@@ -16,6 +16,9 @@ export interface IO {
   out: (s: string) => void;
   err: (s: string) => void;
   tty: boolean;
+  stdoutTTY?: boolean;
+  stderrTTY?: boolean;
+  columns?: number;
   platform: string;
   store?: (home: string, override?: string) => Store;
 }
@@ -24,11 +27,13 @@ function program(output: (s: string) => void) {
   const p = new Command("developer-storage-manager")
     .version("1.0.0")
     .description("Inspect developer storage on macOS and review maintenance actions")
+    .configureHelp({ showGlobalOptions: true })
     .configureOutput({ writeOut: output, writeErr: () => {} })
     .exitOverride()
     .option("--json", "write a single versioned JSON document")
     .option("--config <file>", "override configuration path")
     .option("--binary", "use binary size units")
+    .option("--color", "force report colors, even with NO_COLOR or a pipe")
     .option("--no-color", "disable terminal colors");
   const scope = (c: Command) =>
     c
@@ -43,7 +48,12 @@ function program(output: (s: string) => void) {
       .option("--category <name>", "filter by category")
       .option("--provider <id>", "restrict providers (repeatable)", repeat)
       .option("--risk <risk>", "safe, review, or protected");
-    if (name === "scan") c.description("Inspect allowlisted storage and eligibility");
+    if (name === "scan")
+      c.description("Inspect allowlisted storage and eligibility")
+        .addOption(
+          new Option("--summary", "show storage and savings totals only").conflicts("verbose"),
+        )
+        .option("--verbose", "list every finding with paths, effects and preconditions");
     else
       c.description("Preview safe items by default. Applying is permanent.")
         .option("--safe", "select ready safe actions")
@@ -66,6 +76,9 @@ function program(output: (s: string) => void) {
 export async function main(argv: string[], host: Host, registry: Provider[], io: IO) {
   const json = argv.includes("--json");
   const tty = io.tty && !json;
+  const plainOutput = json || argv.includes("--no-color");
+  const autoColor = host.env.NO_COLOR === undefined && host.env.TERM !== "dumb";
+  const diagnostics = terminal(!plainOutput && autoColor && (io.stderrTTY ?? io.tty), false);
   const warnings: string[] = [],
     errors: string[] = [];
   let command = argv.find((a) => !a.startsWith("-")) ?? "help";
@@ -81,8 +94,9 @@ export async function main(argv: string[], host: Host, registry: Provider[], io:
     command = cmd.parent?.name() === "config" ? `config ${cmd.name()}` : cmd.name();
     const o = cmd.optsWithGlobals<Options & Partial<Scope> & { provider?: string[] }>();
     const printer = terminal(
-      tty && o.color !== false && host.env.NO_COLOR === undefined,
+      !plainOutput && (o.color === true || (autoColor && (io.stdoutTTY ?? io.tty))),
       !!o.binary,
+      io.columns,
     );
     if (command === "providers") {
       result = registry.map(({ id, category, description }) => ({ id, category, description }));
@@ -150,13 +164,12 @@ export async function main(argv: string[], host: Host, registry: Provider[], io:
         providerResults,
       };
       if (!json)
-        text =
-          printer.disks(disks) +
-          providerResults
-            .flatMap((p) => p.details)
-            .map((s) => `${plain(s)}\n`)
-            .join("") +
-          printer.candidates(candidates);
+        text = printer.scan(
+          disks,
+          candidates,
+          providerResults,
+          o.verbose ? "verbose" : o.summary ? "summary" : "standard",
+        );
     } else {
       const run = await clean(ctx, found, o, tty, store, printer, io.out, plan);
       result = run.result;
@@ -194,7 +207,8 @@ export async function main(argv: string[], host: Host, registry: Provider[], io:
     }
   }
   if (host.signal.aborted) exit = 4;
-  for (const msg of unique([...warnings, ...errors])) io.err(`${plain(msg)}\n`);
+  for (const msg of unique(warnings)) io.err(`${json ? plain(msg) : diagnostics.warning(msg)}\n`);
+  for (const msg of unique(errors)) io.err(`${json ? plain(msg) : diagnostics.error(msg)}\n`);
   if (json) {
     const envelope = {
       schemaVersion: 1 as const,

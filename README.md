@@ -25,7 +25,9 @@ dsm stats
 dsm stats --verbose --binary
 dsm stats --volume /System/Volumes/Data --json
 dsm providers
+dsm scan --summary
 dsm scan
+dsm scan --verbose
 dsm scan --category development --risk review
 dsm scan --provider vscode --provider dart
 dsm scan --volume "/Volumes/External SSD" --include-projects
@@ -37,6 +39,14 @@ dsm history --json
 - Scan uses provider-specific locations. By default it inspects internal volumes only. Select an external disk by volume UUID, device identifier or exact mount point. Disk metadata may show other volumes for context. Project discovery requires configured roots and `--include-projects`. Categories are `development`, `applications`, `projects` and `system`.
 - Symlinks have zero attributed target bytes. For an explicitly selected destination volume the Android provider can inspect a directly linked SDK or AVD as a separate inventory root. It leaves the link intact. Missing or disconnected drives give no cleanup authority.
 - Use `--binary` for MiB/GiB instead of decimal MB/GB. Use `--no-color` or set `NO_COLOR` for plain terminal output. Partial scans may mean that macOS denied access. Check the listed paths and privacy settings yourself if more coverage is needed.
+
+### Reading the terminal report
+
+`dsm scan --summary` shows storage and per-provider totals for volumes with findings. Read the SAFE and REVIEW columns separately. A dash means no ready action in that group. `Unknown` means a ready action has no reliable estimate. A total with `+ ?` includes a known amount plus actions with unknown savings.
+
+The default `dsm scan` also lists up to five ready SAFE and five ready REVIEW items in descending order of estimated savings, followed by up to three blocked items. Protected items appear as counts unless they are the only findings, in which case the three largest are shown. Use `dsm scan --verbose` for every finding, full paths, consequences, prerequisites and provider notes. The display limits never affect selection, cleanup previews, confirmation or JSON results. In particular, `clean --safe` selects **all** eligible safe items in scope.
+
+Colors reinforce the labels. Green marks SAFE, yellow marks REVIEW, red highlights blocked actions and failures, and gray marks protected items. Terminal colors are automatic. To override `NO_COLOR` or use a color-aware pager, run `dsm scan --verbose --color | less -R`. Both `--no-color` and `--json` disable report styling. The storage table uses short container IDs and device names. Use `dsm stats --json` for full UUIDs.
 
 ### Interpreting sizes
 
