@@ -82,6 +82,48 @@ it("ranks ready actions, summarizes the rest and never shortens a cleanup plan",
   expect(preview).toContain("Rebuild on next launch");
   expect(preview).toContain("Close the editor");
 });
+it("groups blockers across providers, preserving full details in verbose output", async () => {
+  const { disks } = await fixture();
+  const blocked = ["dart", "vscode", "dart", "npm"].map((providerId, i) =>
+    candidate(`cache-${i}`, i + 1, {
+      providerId,
+      readiness: "blocked",
+      estimatedReclaimableBytes: null,
+      reason: `Cache ${i}. ${i === 3 ? "Files are still open" : "Related tool is running"}`,
+    }),
+  );
+  const blockers = new Map(blocked.map((c) => [c.id, c.reason.split(". ")[1] ?? ""]));
+  const reporter = terminal(false, false);
+  const compact = reporter.scan(disks, blocked, [], "standard", blockers);
+  expect(compact).toMatch(/BLOCKED\s+4/);
+  expect(compact).toMatch(/3\s+Related tool is running · dart ×2, vscode ×1/);
+  expect(compact).toMatch(/1\s+Files are still open · npm/);
+  expect(compact.match(/Related tool is running/g)).toHaveLength(1);
+  const verbose = reporter.scan(disks, blocked, [], "verbose", blockers);
+  for (const item of blocked) {
+    expect(compact).not.toContain(item.id);
+    expect(verbose).toContain(item.id);
+    expect(verbose).toContain(item.reason);
+    expect(verbose).toContain(item.path);
+  }
+  expect(reporter.scan(disks, blocked, [], "summary", blockers)).not.toContain("still open");
+});
+it("prints common requirements once and keeps individual requirements with each target", async () => {
+  const { disks } = await fixture();
+  const items = [
+    candidate("first", 2, { preconditions: ["Check identity", "Quit App A"] }),
+    candidate("second", 1, { preconditions: ["Check identity", "Quit App B"] }),
+  ];
+  const p = terminal(false, false);
+  for (const output of [p.scan(disks, items, [], "verbose"), p.candidates(items, disks)]) {
+    expect(output.match(/Check identity/g)).toHaveLength(1);
+    expect(output.indexOf("Check identity")).toBeLessThan(output.indexOf("/Users/test/first"));
+    expect(output).toMatch(
+      /\/Users\/test\/first[\s\S]+Quit App A[\s\S]+\/Users\/test\/second[\s\S]+Quit App B/,
+    );
+    expect(output.match(/Rebuild on next launch/g)).toHaveLength(2);
+  }
+});
 it("escapes terminal controls from labels, paths and volume metadata", async () => {
   const { disks } = await fixture();
   const untrusted = "\x1b[2J\nspoof";

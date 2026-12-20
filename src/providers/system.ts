@@ -8,12 +8,18 @@ export const system: Provider = {
   category: "system",
   description: "APFS roles, snapshots and shared space (inventory only)",
   async scan(ctx) {
-    for (const v of ctx.disks.volumes) {
-      if (!inScope(ctx, v)) continue;
-      if (v.roles.length)
-        ctx.note(
-          `${v.device} · ${v.roles.join(", ")} · protected shared container ${v.containerId}`,
-        );
+    const volumes = ctx.disks.volumes.filter((v) => inScope(ctx, v));
+    const roles = Map.groupBy(
+      volumes.flatMap((v) => v.roles.map((role) => ({ role, device: v.device }))),
+      (entry) => entry.role,
+    );
+    if (roles.size) {
+      const labels = [...roles].map(
+        ([role, entries]) => `${role} (${entries.map((entry) => entry.device).join(", ")})`,
+      );
+      ctx.note(`Protected APFS volumes · ${labels.join(" · ")}`);
+    }
+    for (const v of volumes) {
       if (
         !v.mount ||
         !v.roles.some((r) => r === "System" || r === "Data") ||

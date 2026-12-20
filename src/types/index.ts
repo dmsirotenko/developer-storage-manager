@@ -143,4 +143,6 @@ export type Scan = {
   candidates: Candidate[];
   providerResults: ProviderResult[];
   selections: Map<string, Selection>;
+  // Standalone reasons for grouping. Candidate.reason retains the full explanation.
+  blockers: Map<string, string>;
 };

@@ -171,6 +171,7 @@ export async function main(argv: string[], host: Host, registry: Provider[], io:
           candidates,
           providerResults,
           o.verbose ? "verbose" : o.summary ? "summary" : "standard",
+          found.blockers,
         );
     } else {
       const run = await clean(ctx, found, o, tty, store, printer, io.out, plan);

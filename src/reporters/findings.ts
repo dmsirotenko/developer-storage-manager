@@ -78,7 +78,50 @@ export function findings(ui: Layout) {
     );
   }
 
-  function item(c: Candidate, disks: Disks | undefined, view: "compact" | "full" | "plan") {
+  function blockedSummary(items: Candidate[], blockers?: ReadonlyMap<string, string>) {
+    const byReason = Map.groupBy(items, (item) => blockers?.get(item.id) ?? item.reason);
+    let text = `\n${ink.bold(ink.red("BLOCKED"))}  ${items.length}\n`;
+    const digits = String(items.length).length;
+    for (const [reason, group] of [...byReason].sort(
+      (a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]),
+    )) {
+      const counts = [...Map.groupBy(group, (item) => item.providerId)].sort(([a], [b]) =>
+        a.localeCompare(b),
+      );
+      const providers = counts.map(([id, entries]) =>
+        counts.length === 1 ? plain(id) : `${plain(id)} ×${entries.length}`,
+      );
+      text += paragraph(
+        `${ink.red(group.length)}  ${plain(reason)} ${ink.dim(`· ${providers.join(", ")}`)}`,
+        " ".repeat(2 + digits - String(group.length).length),
+      );
+    }
+    return text;
+  }
+
+  function entries(
+    items: Candidate[],
+    disks: Disks | undefined,
+    view: "compact" | "full" | "plan",
+  ) {
+    const shared =
+      view === "compact" || items.length < 2
+        ? []
+        : (items[0]?.preconditions ?? []).filter((p) =>
+            items.every((c) => c.preconditions.includes(p)),
+          );
+    const requirements = shared.length
+      ? paragraph(ink.dim(`Required for all · ${plain(shared.join(" · "))}`))
+      : "";
+    return requirements + items.map((c) => item(c, disks, view, shared)).join("");
+  }
+
+  function item(
+    c: Candidate,
+    disks: Disks | undefined,
+    view: "compact" | "full" | "plan",
+    shared: string[],
+  ) {
     const plan = view === "plan";
     const key = group(c);
     const paint = color[key];
@@ -105,34 +148,39 @@ export function findings(ui: Layout) {
     if (view !== "compact") {
       text += `${indent + ink.cyan(plain(c.path))}\n`;
       if (c.consequences.length) text += paragraph(plain(c.consequences.join(" ")), indent);
-      if (c.preconditions.length)
-        text += paragraph(ink.dim(plain(c.preconditions.join(" · "))), indent);
+      const specific = c.preconditions.filter((p) => !shared.includes(p));
+      if (specific.length) text += paragraph(ink.dim(plain(specific.join(" · "))), indent);
       text += "\n";
     }
     return text;
   }
-  function scan(items: Candidate[], disks: Disks, view: ScanView) {
+  function scan(
+    items: Candidate[],
+    disks: Disks,
+    view: ScanView,
+    blockers?: ReadonlyMap<string, string>,
+  ) {
     if (!items.length) return "No matching items.\n";
     let text = summary(items, disks);
     if (view === "summary") return text;
     const groups = Map.groupBy(items, group);
-    const limits = { safe: 5, review: 5, blocked: 3, protected: groups.size === 1 ? 3 : 0 };
+    const limits = { safe: 5, review: 5, blocked: 0, protected: groups.size === 1 ? 3 : 0 };
     let hidden = 0;
     for (const key of ["safe", "review", "blocked", "protected"] as const) {
       const all = groups.get(key);
       if (!all) continue;
       const visible = all.sort(priority).slice(0, view === "verbose" ? all.length : limits[key]);
       hidden += all.length - visible.length;
+      if (key === "blocked" && view === "standard") text += blockedSummary(all, blockers);
       if (!visible.length) continue;
       const title = key.toUpperCase() + (key === "safe" || key === "review" ? " · ready" : "");
       const count =
         visible.length < all.length ? `${visible.length} of ${all.length}` : String(all.length);
       text += `\n${ink.bold(color[key](title))}  ${count}${ink.dim("  ·  size on disk")}\n`;
-      for (const entry of visible)
-        text += item(entry, disks, view === "verbose" ? "full" : "compact");
+      text += entries(visible, disks, view === "verbose" ? "full" : "compact");
     }
     if (hidden)
-      text += `\n${paragraph(`${ink.bold(hidden)} more finding${hidden === 1 ? "" : "s"} included in totals. Use ${ink.cyan("scan --verbose")} for all details.`, "")}`;
+      text += `\n${paragraph(`Use ${ink.cyan("scan --verbose")} for ${ink.bold(hidden)} more finding${hidden === 1 ? "" : "s"} and full paths.`, "")}`;
     return text;
   }
 
@@ -145,7 +193,7 @@ export function findings(ui: Layout) {
       heading("Selected actions") +
       ink.dim("  ·  size on disk") +
       "\n" +
-      items.map((c) => item(c, disks, "plan")).join("")
+      entries(items, disks, "plan")
     );
   }
   return { scan, candidates };

@@ -30,6 +30,7 @@ export async function scan(ctx: Context, registry: Provider[]): Promise<Scan> {
   }
   const selections = new Map<string, Selection>();
   const candidates = new Map<string, Candidate>();
+  const blockers = new Map<string, string>();
   const enabled = registry.filter(
     (p) =>
       !config.disabledProviders.includes(p.id) &&
@@ -52,10 +53,12 @@ export async function scan(ctx: Context, registry: Provider[]): Promise<Scan> {
     const warn = (msg: string) => {
       if (result.warnings.length < 20) result.warnings.push(msg);
     };
-    const put = (item: Candidate) => {
+    const put = (item: Candidate, blocker?: string) => {
       if (scope.risk && scope.risk !== item.risk) return;
       if (!candidates.has(item.id)) result.count++;
       candidates.set(item.id, item);
+      if (blocker) blockers.set(item.id, blocker);
+      else blockers.delete(item.id);
     };
     let detected = false;
     const inspect = async (p: string): Promise<Entry | undefined> => {
@@ -177,7 +180,7 @@ export async function scan(ctx: Context, registry: Provider[]): Promise<Scan> {
         modifiedAt: new Date(entry.modified).toISOString(),
         fingerprint: fingerprint(volume, entry, m.digest, rule),
       };
-      put(candidate);
+      put(candidate, block);
       if (rule && !block && (!scope.risk || scope.risk === rule.risk))
         selections.set(id, { candidate, rule, provider, volume });
     };
@@ -230,7 +233,9 @@ export async function scan(ctx: Context, registry: Provider[]): Promise<Scan> {
           s.candidate.readiness = "blocked";
           s.candidate.recommended = false;
           s.candidate.estimatedReclaimableBytes = null;
-          s.candidate.reason += ". Incomplete provider coverage";
+          const reason = "Incomplete provider coverage";
+          s.candidate.reason += `. ${reason}`;
+          blockers.set(id, reason);
           selections.delete(id);
         }
     }
@@ -239,6 +244,7 @@ export async function scan(ctx: Context, registry: Provider[]): Promise<Scan> {
   return {
     candidates: [...candidates.values()].sort((a, b) => a.id.localeCompare(b.id)),
     selections,
+    blockers,
     providerResults,
   };
 }

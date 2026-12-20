@@ -89,11 +89,13 @@ it("attributes Chromium helpers to their app and keeps ambiguous helpers blocked
   );
   async function blocked(ps: string, reason = "running") {
     commands = ps;
-    const { candidates } = await scan(ctx, registry);
+    const { candidates, blockers } = await scan(ctx, registry);
     const caches = candidates.filter((c) => c.risk === "safe");
     expect(caches).toHaveLength(3);
     const denied = caches.filter((c) => c.readiness === "blocked");
     expect(denied.every((c) => c.reason.includes(reason))).toBe(true);
+    expect(denied.every((c) => blockers.get(c.id)?.includes(reason))).toBe(true);
+    expect(blockers.size).toBe(denied.length);
     return denied.map((c) => c.providerId).sort();
   }
   const helper = "Contents/Frameworks/Electron Framework.framework/Helpers/chrome_crashpad_handler";
@@ -164,7 +166,20 @@ it("reports snapshots separately without exposing names or adding to estimates",
     expect(args).toEqual(["apfs", "listSnapshots", "-plist", "disk2s1"]);
     return { code: 0, out: build({ Snapshots: [{ SnapshotName: "sensitive" }] }), warning: false };
   };
+  const volume = ctx.disks.volumes[0];
+  if (!volume) throw Error();
+  ctx.disks.volumes.push({
+    ...volume,
+    device: "disk2s2",
+    id: "extra",
+    mount: null,
+    roles: ["Data", "Recovery"],
+  });
   const data = await scan(ctx, [system]);
+  const notes = data.providerResults[0]?.details.join(" ");
+  expect(notes).toContain("Data (disk2s1, disk2s2)");
+  expect(notes).toContain("Recovery (disk2s2)");
+  expect(notes).not.toContain(volume.containerId);
   expect(data.providerResults[0]?.details.join(" ")).toContain("1 APFS snapshots");
   expect(JSON.stringify(data)).not.toContain("sensitive");
   expect(data.selections.size).toBe(0);

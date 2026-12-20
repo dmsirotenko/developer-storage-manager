@@ -61,7 +61,13 @@ export function terminal(color: boolean, binary: boolean, width = 80) {
       table(["Device", "Container", "Mount / role", "Allocated", "Available"], volumeRows, [3, 4])
     );
   }
-  function scan(d: Disks, items: Candidate[], providers: ProviderResult[], view: ScanView) {
+  function scan(
+    d: Disks,
+    items: Candidate[],
+    providers: ProviderResult[],
+    view: ScanView,
+    blockers?: ReadonlyMap<string, string>,
+  ) {
     const focus =
       view === "verbose" || !items.length ? undefined : new Set(items.map((c) => c.volumeId));
     const storage = disks(d, focus);
@@ -70,7 +76,9 @@ export function terminal(color: boolean, binary: boolean, width = 80) {
       .flatMap((p) => p.details);
     return (
       (storage ? `${storage}\n` : "") +
-      (details.length && !items.length && view !== "summary" ? "" : reports.scan(items, d, view)) +
+      (details.length && !items.length && view !== "summary"
+        ? ""
+        : reports.scan(items, d, view, blockers)) +
       (details.length && view !== "summary"
         ? `\n${heading("Provider notes")}\n${details.map((s) => ui.paragraph(plain(s))).join("")}`
         : "")
